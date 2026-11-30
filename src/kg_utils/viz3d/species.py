@@ -19,7 +19,7 @@ The data still decides everything that carries meaning — height, how many
 sections, one crown point per chunk that the wood must reach.  The habit only
 decides where those points sit in space and how the wood gets to them.
 
-:data:`SPECIES` holds nine tuned presets.  :func:`vary_habit` nudges one by a
+:data:`SPECIES` holds ten tuned presets.  :func:`vary_habit` nudges one by a
 seeded few percent per tree so a grove of one species is not a row of clones;
 vary once per tree and pass the same habit to both :func:`crown_sections` and
 ``grow_tree``.
@@ -126,7 +126,7 @@ class Habit:
 DEFAULT_HABIT = Habit()
 
 
-#: Nine tuned species.  The web forest mirrors these numbers.
+#: Ten tuned species.  The web forest mirrors these numbers.
 SPECIES: dict[str, Habit] = {
     # English oak: short bole, broad low dome, long gnarled horizontal limbs.
     "oak": Habit(
@@ -269,6 +269,26 @@ SPECIES: dict[str, Habit] = {
         step=0.9,
         jitter=0.08,
         pipe_exponent=2.4,
+    ),
+    # Japanese maple: a short trunk forking low into a broad, layered dome of
+    # near-level limbs that dip at their ends.
+    "maple": Habit(
+        plumb_trunk=True,
+        envelope="dome",
+        # Broad, but no wider than the chestnut it replaces in the web forest:
+        # at 1.5 its grove grew and pushed two exhibits 30-40 m.
+        width=1.1,
+        clear_bole=0.12,
+        # A short leader: at 0 a trunk this low leaned up to 38 deg before forking.
+        leader=0.1,
+        spread=1.1,
+        lift=0.9,
+        tropism=0.06,
+        influence=12,
+        step=0.9,
+        jitter=0.16,
+        pipe_exponent=2.4,
+        droop=0.2,
     ),
 }
 

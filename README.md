@@ -98,8 +98,8 @@ Fleet modules use it in two ways. [PyCodeKG](https://github.com/Flux-Frontiers/p
 - **0.25.0 (2026-09-26)** -- Organic trees grow as species. New
   `kg_utils.viz3d.species`: a `Habit` sets the crown's envelope (dome, cone,
   umbrella, spindle, ...) and how the wood grows toward it -- tropism, reach,
-  taper, a central leader, gravity droop -- and `SPECIES` holds nine tuned
-  presets, oak to willow; `grow_tree(..., habit=)` grows as one. The data
+  taper, a central leader, gravity droop -- and `SPECIES` holds ten tuned
+  presets, oak to maple; `grow_tree(..., habit=)` grows as one. The data
   still sets the height, the sections and one crown point per chunk.
   `bark_sweep()`/`bark_mesh()` sweep continuous bark with texture
   coordinates, so trees can carry bark images. `bounded_int()` and
@@ -513,8 +513,8 @@ wood = tree_mesh(skeleton)          # needs pyvista; see below
 `Habit` sets where the crown sits — an envelope (`dome`, `cone`, `umbrella`,
 `spindle`, ...), width, clear bole, whorls — and how the wood grows toward it:
 tropism, reach, step, jitter, taper, a central leader, and gravity droop.
-`SPECIES` holds nine tuned presets (oak, chestnut, fir, plane, blackthorn,
-pine, birch, willow, poplar). The data still sets the height, the sections and
+`SPECIES` holds ten tuned presets (oak, chestnut, fir, plane, blackthorn,
+pine, birch, willow, poplar, maple). The data still sets the height, the sections and
 one crown point per chunk; the habit only decides where they sit and how the
 wood reaches them.
 
