@@ -271,8 +271,8 @@ SPECIES: dict[str, Habit] = {
         pipe_exponent=2.4,
     ),
     # Sugar maple: a straight trunk under a dense, upright oval crown.
-    # tropism stays low: above ~0.2 the wood grows over its chunks and the
-    # leaves hang face down. width keeps the crown no wider than the chestnut
+    # tropism stays low: above ~0.2 the wood grows over its chunks and more
+    # leaves hang tip-down. width keeps the crown no wider than the chestnut
     # it replaces in the web forest, so its grove keeps its size.
     "maple": Habit(
         plumb_trunk=True,
