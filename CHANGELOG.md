@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Fir habit synced with the web forest.** `SPECIES["fir"]` now has
+  `clear_bole=0.16` and `lift=0.2` (were 0.10 and -0.3), the values the
+  Knowledge Press web forest has grown since its fir fix: the lowest, widest
+  tier stays off the ground instead of sagging onto it. Fir crowns start a
+  little higher than before.
+
+### Added
+
+- **`scripts/species_table.py`** writes `species_table()` as JSON, the fixture
+  the web forest's parity test compares its mirrored habits against.
+
 ## [0.32.0] - 2026-11-24
 
 ### Added

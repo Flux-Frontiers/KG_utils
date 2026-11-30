@@ -155,15 +155,19 @@ SPECIES: dict[str, Habit] = {
         pipe_exponent=2.2,
         droop=0.08,
     ),
-    # Fir: a narrow cone from near the ground on one straight leader.
+    # Fir: a narrow cone above a short clear bole on one straight leader.
+    # clear_bole 0.16 and a small positive lift keep the lowest, widest tier
+    # off the ground: at 0.10 and -0.3 its long limbs sagged onto the grass
+    # and, carrying the tips around them, grew nearly as thick as the trunk
+    # (synced from the web forest, knowledge_press b368bfe).
     "fir": Habit(
         plumb_trunk=True,
         envelope="cone",
         width=0.95,
-        clear_bole=0.10,
+        clear_bole=0.16,
         leader=0.92,
         spread=0.7,
-        lift=-0.3,
+        lift=0.2,
         tropism=0.30,
         # 7 was too short for the trunk to claim the wide bottom whorl, so a
         # branch from higher up grew back down to it (0.25.1).
