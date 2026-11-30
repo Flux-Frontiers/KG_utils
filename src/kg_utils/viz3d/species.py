@@ -270,26 +270,25 @@ SPECIES: dict[str, Habit] = {
         jitter=0.08,
         pipe_exponent=2.4,
     ),
-    # Japanese maple: a short trunk forking low into a broad, layered dome of
-    # near-level limbs that dip at their ends.
+    # Sugar maple: a straight trunk under a dense, upright oval crown.
+    # tropism stays low: above ~0.2 the wood grows over its chunks and the
+    # leaves hang face down. width keeps the crown no wider than the chestnut
+    # it replaces in the web forest, so its grove keeps its size.
     "maple": Habit(
         plumb_trunk=True,
-        envelope="dome",
-        # Broad, but no wider than the chestnut it replaces in the web forest:
-        # at 1.5 its grove grew and pushed two exhibits 30-40 m.
-        width=1.1,
-        clear_bole=0.12,
-        # A short leader: at 0 a trunk this low leaned up to 38 deg before forking.
-        leader=0.1,
-        spread=1.1,
-        lift=0.9,
-        tropism=0.06,
+        envelope="ovoid",
+        width=1.25,
+        clear_bole=0.25,
+        leader=0.35,
+        lift=1.2,
+        tropism=0.14,
         influence=12,
-        step=0.9,
-        jitter=0.16,
-        pipe_exponent=2.4,
-        droop=0.2,
+        step=1.0,
+        jitter=0.12,
+        pipe_exponent=2.2,
+        droop=0.03,
     ),
+
 }
 
 

@@ -17,10 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Japanese maple.** `SPECIES["maple"]` (*Acer palmatum*): a short trunk
-  forking low into a broad, layered dome of near-level limbs that dip at their
-  ends, for the Knowledge Press web forest's American-literature grove. Ten
-  species now.
+- **Sugar maple.** `SPECIES["maple"]` (*Acer saccharum*): a straight trunk
+  under a dense, upright oval crown, for the Knowledge Press web forest's
+  American-literature grove. Ten species now.
 - **`scripts/species_table.py`** writes `species_table()` as JSON, the fixture
   the web forest's parity test compares its mirrored habits against.
 
