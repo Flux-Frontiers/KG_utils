@@ -206,7 +206,7 @@ class TestDroop:
 def test_species_table_is_plain_numbers() -> None:
     table = species_table()
     assert sorted(table) == sorted(SPECIES)
-    assert len(table) == 9
+    assert len(table) == 11
     assert table["willow"]["droop"] == SPECIES["willow"].droop
     assert all(
         isinstance(v, (int, float, str, bool)) for row in table.values() for v in row.values()
@@ -255,7 +255,13 @@ class TestLimbsDoNotWander:
 
     @pytest.mark.parametrize(
         ("name", "released"),
-        [("blackthorn", {"influence": 6, "jitter": 0.30}), ("fir", {"influence": 7})],
+        [
+            ("blackthorn", {"influence": 6, "jitter": 0.30}),
+            # The whole 0.25.0 fir: its low, sagging bottom tier is what the
+            # short reach could not claim (influence 7 alone passes now that
+            # the tier sits higher).
+            ("fir", {"influence": 7, "clear_bole": 0.10, "lift": -0.3}),
+        ],
     )
     def test_the_released_0_25_0_values_fail_it(self, name: str, released: dict) -> None:
         old = replace(SPECIES[name], **released)
