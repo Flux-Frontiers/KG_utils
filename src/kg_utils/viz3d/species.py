@@ -19,7 +19,7 @@ The data still decides everything that carries meaning — height, how many
 sections, one crown point per chunk that the wood must reach.  The habit only
 decides where those points sit in space and how the wood gets to them.
 
-:data:`SPECIES` holds ten tuned presets.  :func:`vary_habit` nudges one by a
+:data:`SPECIES` holds eleven tuned presets.  :func:`vary_habit` nudges one by a
 seeded few percent per tree so a grove of one species is not a row of clones;
 vary once per tree and pass the same habit to both :func:`crown_sections` and
 ``grow_tree``.
@@ -126,7 +126,7 @@ class Habit:
 DEFAULT_HABIT = Habit()
 
 
-#: Ten tuned species.  The web forest mirrors these numbers.
+#: Eleven tuned species.  The web forest mirrors these numbers.
 SPECIES: dict[str, Habit] = {
     # English oak: short bole, broad low dome, long gnarled horizontal limbs.
     "oak": Habit(
@@ -289,6 +289,24 @@ SPECIES: dict[str, Habit] = {
         droop=0.03,
     ),
 
+    # Douglas fir: a tall clean trunk under a narrow, open cone on one leader,
+    # side branches dipping a little.  width keeps its web-forest grove the size
+    # the silver fir's was, so the forest's layout holds.
+    "douglas": Habit(
+        plumb_trunk=True,
+        envelope="cone",
+        width=1.0,
+        clear_bole=0.30,
+        leader=0.95,
+        spread=0.7,
+        lift=0.1,
+        tropism=0.20,
+        influence=12,
+        step=0.85,
+        jitter=0.09,
+        pipe_exponent=2.5,
+        droop=0.15,
+    ),
 }
 
 

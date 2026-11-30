@@ -19,7 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Sugar maple.** `SPECIES["maple"]` (*Acer saccharum*): a straight trunk
   under a dense, upright oval crown, for the Knowledge Press web forest's
-  American-literature grove. Ten species now.
+  American-literature grove.
+- **Douglas fir.** `SPECIES["douglas"]` (*Pseudotsuga menziesii*): a tall
+  clean trunk under a narrow, open cone on one leader, for the web forest's
+  natural-history grove. Eleven species now.
 - **`scripts/species_table.py`** writes `species_table()` as JSON, the fixture
   the web forest's parity test compares its mirrored habits against.
 
