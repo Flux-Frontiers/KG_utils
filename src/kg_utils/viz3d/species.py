@@ -288,7 +288,6 @@ SPECIES: dict[str, Habit] = {
         pipe_exponent=2.2,
         droop=0.03,
     ),
-
     # Douglas fir: a tall clean trunk under a narrow, open cone on one leader,
     # side branches dipping a little.  width keeps its web-forest grove the size
     # the silver fir's was, so the forest's layout holds.
