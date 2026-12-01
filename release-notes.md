@@ -1,49 +1,25 @@
-# Release Notes -- v0.32.0
+# Release Notes — v0.33.0
 
-> Released: 2026-11-24
+> Released: 2026-11-30
 
-`pack()` no longer serves text from a source file that changed after the graph
-was built. A node's snippet is cut from its live source file by the line
-numbers stored at build, so an edited file used to return someone else's lines
-under the node's name, with nothing to say they were wrong. This release also
-removes the image-generation half of `kg_utils.synthesis`, which now lives in
-imagewright. That removal is a breaking change for anyone who imported it from
-here.
+### Changed
 
-## What changed
+- **Fir habit synced with the web forest.** `SPECIES["fir"]` now has
+  `clear_bole=0.16` and `lift=0.2` (were 0.10 and -0.3), the values the
+  Knowledge Press web forest has grown since its fir fix: the lowest, widest
+  tier stays off the ground instead of sagging onto it. Fir crowns start a
+  little higher than before.
 
-**Source staleness check.** `build_graph()` and `sync()` record a sha256 for
-every source file the graph points at, in a new `sources` table in
-`graph.sqlite`. `pack()` hashes the files it already reads; when a file no
-longer matches, it omits every snippet from that file, still returns the
-nodes, and adds one warning per file asking for a rebuild. The new
-`KGModule.stale_sources()` reports which files changed or went missing, for
-status commands. This covers the KGs that quote their source files at pack
-time: pycode_kg, tscode_kg, swift_kg, vault_kg and genealogy_kg. Through kgrag,
-the stale text never reaches a federated answer, because kgrag already drops
-nodes that carry no snippet.
+### Added
 
-**Image generation moved to imagewright.** `ImageSynthesizer`, `ImageBackend`,
-`ImageConfig`, `image_config_from_env`, `image_synthesizer_from_env`,
-`image_synth_for_backend` and the `[synthesis-mflux]` extra are gone, with no
-re-export; imagewright carries the same code. The text side stays, including
-`TextSynthesizer.rewrite_for_image()` and both image rewrite prompts. The
-worker's `imagine` operation accepts any image backend with imagewright's
-shape. Without mflux, the lock no longer limits installs to macOS and Linux.
-
-## Upgrading
-
-Stores built before this release have no recorded hashes and behave exactly as
-before. Rebuild a store to turn the check on. A tool that writes the store
-directly through `GraphStore.write()`, as pycode_kg's CLI does, should call
-`GraphStore.record_sources(repo_root)` after its last write.
-
-If you imported image classes from `kg_utils.synthesis`, import them from
-`imagewright` instead, and replace the `kgmodule-utils[synthesis-mflux]` extra
-with imagewright's own install. Nothing else needs to change.
-
-Every fleet consumer's full suite passed against this release before the tag:
-15 repositories, 6,912 tests, no regressions.
+- **Sugar maple.** `SPECIES["maple"]` (*Acer saccharum*): a straight trunk
+  under a dense, upright oval crown, for the Knowledge Press web forest's
+  American-literature grove.
+- **Douglas fir.** `SPECIES["douglas"]` (*Pseudotsuga menziesii*): a tall
+  clean trunk under a narrow, open cone on one leader, for the web forest's
+  natural-history grove. Eleven species now.
+- **`scripts/species_table.py`** writes `species_table()` as JSON, the fixture
+  the web forest's parity test compares its mirrored habits against.
 
 ---
 
