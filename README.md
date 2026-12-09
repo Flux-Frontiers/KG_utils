@@ -637,6 +637,24 @@ persist.
 | `flat_stats()` | The inverse: the flat keys, for a report or a snapshot |
 | `stats_problems()` | Every way a dict departs from the shape; the `stats` tool reports them as a tool error |
 
+### `kg_utils.contract`
+
+What a KG keeps so kgrag can serve it through one generic adapter. The
+constructor is `KG(root, db_path=None, vectors_path=None, ...)`: the root
+first and positional, under any name, and both paths named parameters so a
+registry can relocate the store. Each node
+of a `query()` or `pack()` result carries `id`, `kind`, `name` and
+`relevance` (`semantic`, the raw cosine, and `score`, normalized per query),
+and may carry `module_path`, `docstring`, `metadata` and, from `pack()`, a
+`snippet` (`path`, `text`, `start`, `end`). `KGModule` already conforms.
+
+| Name | Description |
+|---|---|
+| `ResultNode`, `Relevance`, `Snippet` | The node shape, as `TypedDict`s |
+| `CONSTRUCTOR_PARAMS` | `("repo_root", "db_path", "vectors_path")` |
+| `check_node()` | Every way a result node departs from the shape; empty when it conforms |
+| `check_constructor()` | Every way a KG class's constructor departs from the contract |
+
 ### `kg_utils.analysis`
 
 | Class / function | Description |
@@ -666,6 +684,7 @@ KG_utils/
 │       ├── semantic.py       # SemanticIndex, SentenceTransformerEmbedder, SeedHit
 │       ├── vector_backend.py # VectorBackend protocol, SqliteVecBackend
 │       ├── pipeline.py       # KGModule concrete base class
+│       ├── contract.py       # The adapter contract: ResultNode, check_node, check_constructor
 │       ├── module.py         # Re-export shim
 │       ├── embed.py          # Embedder protocol, model registry
 │       ├── embedder.py       # SentenceTransformerEmbedder factory functions

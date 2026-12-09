@@ -34,7 +34,9 @@ dependencies = []
 semantic = [
     "numpy>=1.24.0",
     "rich>=13.0.0,<15.0.0",
-    "sentence-transformers>=5.4.1",
+    # Capped below 6: the fleet has not adopted 6.x, and every KG inherits
+    # sentence-transformers from here, so this cap covers their fresh installs.
+    "sentence-transformers>=5.4.1,<6",
     "sqlite-vec==0.1.9",
     "torch>=2.5.1",
     "transformers>=5.5.0,<6",

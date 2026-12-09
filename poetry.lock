@@ -4784,4 +4784,4 @@ viz3d-render = ["numpy", "pyvista"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12,<3.14"
-content-hash = "6e50f4349109e2dc0c840993c93b6fcce9d19a4e68fdcfc153dc96920ac95aa9"
+content-hash = "deb1b0120bd84d40f9b0e1801fb815c81e3535c2a532d1cc9cd42cd5ddde1f35"
