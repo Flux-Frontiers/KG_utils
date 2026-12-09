@@ -1,25 +1,26 @@
-# Release Notes — v0.33.0
+# Release Notes — v0.34.0
 
-> Released: 2026-11-30
-
-### Changed
-
-- **Fir habit synced with the web forest.** `SPECIES["fir"]` now has
-  `clear_bole=0.16` and `lift=0.2` (were 0.10 and -0.3), the values the
-  Knowledge Press web forest has grown since its fir fix: the lowest, widest
-  tier stays off the ground instead of sagging onto it. Fir crowns start a
-  little higher than before.
+> Released: 2026-12-09
 
 ### Added
 
-- **Sugar maple.** `SPECIES["maple"]` (*Acer saccharum*): a straight trunk
-  under a dense, upright oval crown, for the Knowledge Press web forest's
-  American-literature grove.
-- **Douglas fir.** `SPECIES["douglas"]` (*Pseudotsuga menziesii*): a tall
-  clean trunk under a narrow, open cone on one leader, for the web forest's
-  natural-history grove. Eleven species now.
-- **`scripts/species_table.py`** writes `species_table()` as JSON, the fixture
-  the web forest's parity test compares its mirrored habits against.
+- **`kg_utils.contract`: the contract kgrag's generic adapter relies on.**
+  A KG's constructor takes its root first and positionally (under any name:
+  DocKG calls it `corpus_root`), then `db_path` and `vectors_path` as named
+  parameters with defaults. Each `query()` or `pack()` node carries
+  `id`, `kind`, `name` and `relevance` with both `semantic` (the raw cosine)
+  and `score` (normalized per query), and may carry `module_path`,
+  `docstring`, `metadata` and a `snippet` (`path`, `text`, `start`, `end`).
+  `ResultNode`, `Relevance` and `Snippet` write the shape down as
+  `TypedDict`s; `check_node()` and `check_constructor()` list every
+  departure, so a KG that is not a `KGModule` can test itself against it.
+  `KGModule` conforms, and a test holds it to that.
+
+### Changed
+
+- **`sentence-transformers` is capped below 6 in `[semantic]`.** Every KG
+  package inherits it from here, and none caps it, so a fresh install
+  resolved 6.x, which the fleet has not adopted. The lock stays at 5.7.0.
 
 ---
 
