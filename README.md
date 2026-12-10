@@ -7,7 +7,7 @@
 
 [![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue.svg)](https://www.python.org/)
 [![License: Elastic-2.0](https://img.shields.io/badge/License-Elastic%202.0-blue.svg)](https://www.elastic.co/licensing/elastic-license)
-[![Version](https://img.shields.io/badge/version-0.34.0-blue.svg)](https://github.com/Flux-Frontiers/KG_utils/releases)
+[![Version](https://img.shields.io/badge/version-0.35.0-blue.svg)](https://github.com/Flux-Frontiers/KG_utils/releases)
 [![CI](https://github.com/Flux-Frontiers/KG_utils/actions/workflows/ci.yml/badge.svg)](https://github.com/Flux-Frontiers/KG_utils/actions/workflows/ci.yml)
 [![Poetry](https://img.shields.io/endpoint?url=https://python-poetry.org/badge/v0.json)](https://python-poetry.org/)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.21284866-blue.svg)](https://doi.org/10.5281/zenodo.21284866)
@@ -32,6 +32,11 @@ Fleet modules use it in two ways. [PyCodeKG](https://github.com/Flux-Frontiers/p
 
 ## Latest News
 
+- **0.35.0 (2026-12-10)** -- `KGModule` takes `embedder=`, so a caller that serves
+  many KGs holds one model. `kg_utils.contract` now checks the call shape
+  on a built KG: `check_query()`, `check_pack()`, `check_methods()` and
+  `check_embedder()`. `NodeList` lets a KG that returns a plain list meet
+  the contract. `snippet.start` and `snippet.end` may be None.
 - **0.34.0 (2026-12-09)** -- `kg_utils.contract` writes down what kgrag's generic
   adapter relies on: the constructor (root first, then `db_path` and
   `vectors_path` by name) and the result-node shape (`id`, `kind`, `name`,
@@ -646,13 +651,17 @@ persist.
 ### `kg_utils.contract`
 
 What a KG keeps so kgrag can serve it through one generic adapter. The
-constructor is `KG(root, db_path=None, vectors_path=None, ...)`: the root
-first and positional, under any name, and both paths named parameters so a
-registry can relocate the store. Each node
-of a `query()` or `pack()` result carries `id`, `kind`, `name` and
-`relevance` (`semantic`, the raw cosine, and `score`, normalized per query),
-and may carry `module_path`, `docstring`, `metadata` and, from `pack()`, a
-`snippet` (`path`, `text`, `start`, `end`). `KGModule` already conforms.
+constructor is `KG(root, db_path=None, vectors_path=None, embedder=None,
+...)`: the root first and positional, under any name, and both paths named
+parameters so a registry can relocate the store. A KG given an `embedder`
+embeds with it and loads no model of its own. `query()` and `pack()` take
+`k`, `min_score` and `context` by keyword and return an object whose
+`nodes` is the list of result nodes. Each node carries `id`, `kind`, `name`
+and `relevance` (`semantic`, the raw cosine, and `score`, the KG's own
+ranking score within one result), and may carry `module_path`, `docstring`,
+`metadata` and, from `pack()`, a `snippet` (`path`, `text`, `start`,
+`end`). `start` and `end` are None for a text with no line span. `KGModule`
+already conforms.
 
 | Name | Description |
 |---|---|
@@ -660,6 +669,11 @@ and may carry `module_path`, `docstring`, `metadata` and, from `pack()`, a
 | `CONSTRUCTOR_PARAMS` | `("repo_root", "db_path", "vectors_path")` |
 | `check_node()` | Every way a result node departs from the shape; empty when it conforms |
 | `check_constructor()` | Every way a KG class's constructor departs from the contract |
+| `check_methods()` | A missing `query`, `pack` or `analyze` |
+| `check_query()` | Runs `query` on a built KG: every node conforms, and `min_score` drops the hits below it |
+| `check_pack()` | Runs `pack` on a built KG: some node carries a snippet, and a larger `context` widens a line span |
+| `check_embedder()` | Opens a built KG with a counting embedder: reports a constructor that rejects it or a query that does not use it |
+| `NodeList` | A list whose `.nodes` is itself, for a KG whose `query` or `pack` returns a plain list |
 
 ### `kg_utils.analysis`
 
@@ -690,7 +704,7 @@ KG_utils/
 │       ├── semantic.py       # SemanticIndex, SentenceTransformerEmbedder, SeedHit
 │       ├── vector_backend.py # VectorBackend protocol, SqliteVecBackend
 │       ├── pipeline.py       # KGModule concrete base class
-│       ├── contract.py       # The adapter contract: ResultNode, check_node, check_constructor
+│       ├── contract.py       # The adapter contract: ResultNode, NodeList, check_node, check_query, check_pack
 │       ├── module.py         # Re-export shim
 │       ├── embed.py          # Embedder protocol, model registry
 │       ├── embedder.py       # SentenceTransformerEmbedder factory functions
@@ -874,7 +888,7 @@ If you use kgmodule-utils in research or a project, please cite it:
 
 **APA**
 
-> Suchanek, E. G. (2026). *kgmodule-utils: Shared SDK for the KGModule Knowledge-Graph Ecosystem* (Version 0.34.0) [Software]. Flux-Frontiers. https://doi.org/10.5281/zenodo.21284866
+> Suchanek, E. G. (2026). *kgmodule-utils: Shared SDK for the KGModule Knowledge-Graph Ecosystem* (Version 0.35.0) [Software]. Flux-Frontiers. https://doi.org/10.5281/zenodo.21284866
 
 **BibTeX**
 
@@ -882,7 +896,7 @@ If you use kgmodule-utils in research or a project, please cite it:
 @software{suchanek_kgmodule_utils,
   author    = {Suchanek, Eric G.},
   title     = {{kgmodule-utils}: Shared SDK for the KGModule Knowledge-Graph Ecosystem},
-  version   = {0.34.0},
+  version   = {0.35.0},
   year      = {2026},
   publisher = {Flux-Frontiers},
   url       = {https://github.com/Flux-Frontiers/KG_utils},
