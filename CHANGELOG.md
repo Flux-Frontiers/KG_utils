@@ -32,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`check_constructor` rejects a path as the first parameter.** A KG
   whose constructor starts with `db_path` passed before, though it has no
   root.
+- **`relevance.score` is each KG's own ranking score.** The contract said
+  it is normalized per query. `KGModule` does that; DocKG keeps `score`
+  equal to `semantic`, as its callers read it. No check changes: both keys
+  must be numbers, and consumers compare `semantic`.
 
 ## [0.34.0] - 2026-12-09
 

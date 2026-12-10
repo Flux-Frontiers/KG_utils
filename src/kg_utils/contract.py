@@ -44,7 +44,7 @@ Result node (one entry of ``query(...).nodes`` or ``pack(...).nodes``)::
         "metadata": {...},                # optional; domain data, e.g. dates
         "relevance": {
             "semantic": 0.62,             # raw cosine similarity
-            "score": 1.0,                 # ranking score, normalized per query
+            "score": 1.0,                 # ranking score within this result
             ...                           # other keys are free
         },
         "snippet": {                      # pack() only, and optional there
@@ -57,8 +57,11 @@ Result node (one entry of ``query(...).nodes`` or ``pack(...).nodes``)::
 turn held only in the store, sets both to None.
 
 ``relevance.semantic`` is what a consumer compares across queries and across
-KGs. ``relevance.score`` is normalized so the top hit of every query reads
-1.0, so it ranks hits within one result and means nothing outside it.
+KGs. A hit found by keyword alone has no cosine, so the KG gives it a
+stand-in: DocKG a value just under its best vector hit, FileTreeKG 0.0.
+``relevance.score`` ranks hits within one result and means nothing outside
+it. ``KGModule`` normalizes it so the top hit of every query reads 1.0;
+DocKG keeps it equal to ``semantic``, as its callers have always read it.
 
 Settled 2026-12-09, kgrag_priv FLEET_SWEEP_PLAN item 82.
 
