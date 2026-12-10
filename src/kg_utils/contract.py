@@ -20,6 +20,19 @@ The root comes first and is passed positionally, so its name is the KG's own
 own layout under the root; they are how a registry points a KG at a store
 kept anywhere else.
 
+Methods::
+
+    kg.query(q, k=8, min_score=0.0)   -> result with .nodes
+    kg.pack(q, k=8, context=5)        -> result with .nodes
+    kg.analyze()                      -> Markdown report
+
+``k``, ``min_score`` and ``context`` are accepted by keyword and honored: a
+method that takes them through ``**kwargs`` must pass them on, not drop them.
+``min_score`` drops hits whose ``relevance.semantic`` is below it. ``context`` is the number of extra lines
+around each snippet's span; it has no effect on a snippet with no line span.
+The result may be any object, a list included, whose ``nodes`` attribute is
+the list of result nodes.
+
 Result node (one entry of ``query(...).nodes`` or ``pack(...).nodes``)::
 
     {
@@ -38,6 +51,10 @@ Result node (one entry of ``query(...).nodes`` or ``pack(...).nodes``)::
             "path": "src/a.py", "text": "...", "start": 10, "end": 24,
         },
     }
+
+``snippet.start`` and ``snippet.end`` are 1-based line numbers in
+``snippet.path``, inclusive. A text with no line span, such as a conversation
+turn held only in the store, sets both to None.
 
 ``relevance.semantic`` is what a consumer compares across queries and across
 KGs. ``relevance.score`` is normalized so the top hit of every query reads
@@ -60,7 +77,10 @@ __all__ = [
     "ResultNode",
     "Snippet",
     "check_constructor",
+    "check_methods",
     "check_node",
+    "check_pack",
+    "check_query",
 ]
 
 #: The constructor parameters every federated KG accepts, in this order. The
@@ -73,8 +93,8 @@ class Snippet(TypedDict):
 
     path: str
     text: str
-    start: int
-    end: int
+    start: int | None
+    end: int | None
 
 
 class Relevance(TypedDict, total=False):
@@ -134,9 +154,12 @@ def check_node(node: Any) -> list[str]:
                 if not isinstance(snippet.get(key), str):
                     problems.append(f"'snippet.{key}' must be a str, got {snippet.get(key)!r}")
             for key in ("start", "end"):
-                value = snippet.get(key)
-                if not isinstance(value, int) or isinstance(value, bool):
-                    problems.append(f"'snippet.{key}' must be an int, got {value!r}")
+                if key not in snippet:
+                    problems.append(f"'snippet.{key}' is missing")
+                    continue
+                value = snippet[key]
+                if value is not None and (not isinstance(value, int) or isinstance(value, bool)):
+                    problems.append(f"'snippet.{key}' must be an int or None, got {value!r}")
     return problems
 
 
@@ -151,6 +174,8 @@ def check_constructor(cls: type) -> list[str]:
     positional = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
     if not params or params[0].kind not in positional:
         problems.append("the first parameter must be the root, passed positionally")
+    elif params[0].name in CONSTRUCTOR_PARAMS[1:]:
+        problems.append(f"the first parameter must be the root, not {params[0].name!r}")
     by_name = {p.name: p for p in params}
     for name in CONSTRUCTOR_PARAMS[1:]:
         # Named, not swallowed by **kwargs: a KG that took its paths through
@@ -163,4 +188,106 @@ def check_constructor(cls: type) -> list[str]:
             problems.append(f"{name!r} must be accepted by keyword")
         if param.default is inspect.Parameter.empty:
             problems.append(f"{name!r} must have a default")
+    return problems
+
+
+def check_methods(cls: type) -> list[str]:
+    """List the query methods a KG class lacks.
+
+    Whether ``min_score`` and ``context`` are honored is a matter of
+    behavior, not signature (a ``KGModule`` subclass that forwards
+    ``**kwargs`` to the base honors both); :func:`check_query` and
+    :func:`check_pack` test that on a built KG.
+
+    :param cls: The KG class.
+    :return: One message per missing method; empty when all are present.
+    """
+    return [
+        f"no {m}() method"
+        for m in ("query", "pack", "analyze")
+        if not callable(getattr(cls, m, None))
+    ]
+
+
+def _call(kg: Any, method: str, q: str, **kwargs: Any) -> tuple[list[Any] | None, list[str]]:
+    try:
+        result = getattr(kg, method)(q, **kwargs)
+    except TypeError as exc:
+        return None, [f"{method}({', '.join(kwargs)}) raised TypeError: {exc}"]
+    nodes = getattr(result, "nodes", None)
+    if not isinstance(nodes, list):
+        return None, [f"{method}() result has no .nodes list"]
+    problems = [
+        f"{method} {n.get('id') if isinstance(n, dict) else n!r}: {p}"
+        for n in nodes
+        for p in check_node(n)
+    ]
+    return nodes, problems
+
+
+def check_query(kg: Any, q: str, k: int = 5) -> list[str]:
+    """Run ``query`` on a built KG and list the ways it breaks the contract.
+
+    Checks every node, then that ``min_score`` drops the hits below it: the
+    query is repeated with ``min_score`` set to the second-lowest distinct
+    semantic score.
+
+    :param kg: A built KG.
+    :param q: A query that has hits in this KG.
+    :param k: Seed hits.
+    :return: One message per problem; empty when the query conforms.
+    """
+    nodes, problems = _call(kg, "query", q, k=k, min_score=0.0)
+    if nodes is None or problems:
+        return problems
+    if not nodes:
+        return [f"query({q!r}) returned no nodes; pick a query with hits"]
+    scores = sorted({n["relevance"]["semantic"] for n in nodes})
+    if len(scores) < 2:
+        return []  # one distinct score leaves no hit to drop, so min_score cannot be tested
+    floor = scores[1]  # the lowest score falls below it
+    kept, problems = _call(kg, "query", q, k=k, min_score=floor)
+    if kept is None or problems:
+        return problems
+    below = [n["id"] for n in kept if n["relevance"]["semantic"] < floor]
+    if below:
+        problems.append(f"query: min_score={floor:.4f} kept hits below it: {below[:3]}")
+    return problems
+
+
+def check_pack(kg: Any, q: str, k: int = 5) -> list[str]:
+    """Run ``pack`` on a built KG and list the ways it breaks the contract.
+
+    Checks every node, that some node carries a snippet, and, when snippets
+    have line spans, that a larger ``context`` widens at least one span.
+    A snippet is optional per node, but kgrag's pack serves only nodes that
+    carry one, so a KG with source text must give at least one. A KG with no
+    source text (connectome) checks ``query`` alone.
+
+    :param kg: A built KG.
+    :param q: A query that has hits in this KG.
+    :param k: Seed hits.
+    :return: One message per problem; empty when the pack conforms.
+    """
+    narrow, problems = _call(kg, "pack", q, k=k, context=0)
+    if narrow is None or problems:
+        return problems
+    snippets = {n["id"]: n["snippet"] for n in narrow if n.get("snippet")}
+    if not snippets:
+        return [f"pack({q!r}) returned no node with a snippet"]
+    wide, problems = _call(kg, "pack", q, k=k, context=5)
+    if wide is None or problems:
+        return problems
+    spans = {i: (s["start"], s["end"]) for i, s in snippets.items() if s["start"] is not None}
+    if spans:
+        widened = [
+            n["id"]
+            for n in wide
+            if n["id"] in spans
+            and n.get("snippet", {}).get("start") is not None
+            and (n["snippet"]["end"] - n["snippet"]["start"])
+            > (spans[n["id"]][1] - spans[n["id"]][0])
+        ]
+        if not widened:
+            problems.append("pack: context=5 widened no snippet span over context=0")
     return problems

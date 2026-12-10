@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`kg_utils.contract`: the call shape, checked on a built KG.**
+  `check_query(kg, q)` runs `query` and confirms every node conforms and
+  that `min_score` drops the hits below it. `check_pack(kg, q)` runs `pack`
+  and confirms some node carries a snippet and that a larger `context`
+  widens a line span. `check_methods(cls)` reports a missing `query`,
+  `pack` or `analyze`. The checks are behavioral because a `KGModule`
+  subclass that forwards `**kwargs` honors both parameters, while one that
+  swallows them does not, and a signature cannot tell the two apart.
+
+### Changed
+
+- **`snippet.start` and `snippet.end` may be None** for a text with no line
+  span, such as a conversation turn held only in the store. kgrag already
+  reads a missing line number this way.
+- **`check_constructor` rejects a path as the first parameter.** A KG
+  whose constructor starts with `db_path` passed before, though it has no
+  root.
+
 ## [0.34.0] - 2026-12-09
 
 ### Added
