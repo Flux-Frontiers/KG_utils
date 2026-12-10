@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-10
+
 ### Added
 
 - **`kg_utils.contract`: the call shape, checked on a built KG.**

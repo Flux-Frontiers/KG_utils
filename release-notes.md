@@ -1,26 +1,40 @@
-# Release Notes — v0.34.0
+# Release Notes -- v0.35.0
 
-> Released: 2026-12-09
+> Released: 2026-12-10
 
 ### Added
 
-- **`kg_utils.contract`: the contract kgrag's generic adapter relies on.**
-  A KG's constructor takes its root first and positionally (under any name:
-  DocKG calls it `corpus_root`), then `db_path` and `vectors_path` as named
-  parameters with defaults. Each `query()` or `pack()` node carries
-  `id`, `kind`, `name` and `relevance` with both `semantic` (the raw cosine)
-  and `score` (normalized per query), and may carry `module_path`,
-  `docstring`, `metadata` and a `snippet` (`path`, `text`, `start`, `end`).
-  `ResultNode`, `Relevance` and `Snippet` write the shape down as
-  `TypedDict`s; `check_node()` and `check_constructor()` list every
-  departure, so a KG that is not a `KGModule` can test itself against it.
-  `KGModule` conforms, and a test holds it to that.
+- **`kg_utils.contract`: the call shape, checked on a built KG.**
+  `check_query(kg, q)` runs `query` and confirms every node conforms and
+  that `min_score` drops the hits below it. `check_pack(kg, q)` runs `pack`
+  and confirms some node carries a snippet and that a larger `context`
+  widens a line span. `check_methods(cls)` reports a missing `query`,
+  `pack` or `analyze`. The checks are behavioral because a `KGModule`
+  subclass that forwards `**kwargs` honors both parameters, while one that
+  swallows them does not, and a signature cannot tell the two apart.
+- **`NodeList` in `kg_utils.contract`.** A list whose `.nodes` is itself,
+  so a KG whose `query` or `pack` has returned a plain list meets the
+  contract without breaking a caller.
+- **`KGModule` takes `embedder=`.** A module given a
+  `kg_utils.embedder.Embedder` embeds with it and loads no model of its
+  own, so a caller serving many KGs holds one model. It was possible only
+  by setting the private `_embedder` after construction. The contract now
+  names the parameter, and `check_embedder(make_kg, embedder, q)` opens a
+  built KG with a counting wrapper and reports a constructor that rejects
+  the embedder or a query that does not use it.
 
 ### Changed
 
-- **`sentence-transformers` is capped below 6 in `[semantic]`.** Every KG
-  package inherits it from here, and none caps it, so a fresh install
-  resolved 6.x, which the fleet has not adopted. The lock stays at 5.7.0.
+- **`snippet.start` and `snippet.end` may be None** for a text with no line
+  span, such as a conversation turn held only in the store. kgrag already
+  reads a missing line number this way.
+- **`check_constructor` rejects a path as the first parameter.** A KG
+  whose constructor starts with `db_path` passed before, though it has no
+  root.
+- **`relevance.score` is each KG's own ranking score.** The contract said
+  it is normalized per query. `KGModule` does that; DocKG keeps `score`
+  equal to `semantic`, as its callers read it. No check changes: both keys
+  must be numbers, and consumers compare `semantic`.
 
 ---
 
