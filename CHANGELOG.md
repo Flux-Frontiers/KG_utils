@@ -17,12 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `pack` or `analyze`. The checks are behavioral because a `KGModule`
   subclass that forwards `**kwargs` honors both parameters, while one that
   swallows them does not, and a signature cannot tell the two apart.
-- **`NodeList` and `snippet_from_offsets` in `kg_utils.contract`.**
-  `NodeList` is a list whose `.nodes` is itself, so a KG whose `query` or
-  `pack` has returned a plain list meets the contract without breaking a
-  caller. `snippet_from_offsets(path, text, char_start, char_end, context)`
-  turns a stored character span into a contract snippet with 1-based lines,
-  widened by `context` within the file.
+- **`NodeList` in `kg_utils.contract`.** A list whose `.nodes` is itself,
+  so a KG whose `query` or `pack` has returned a plain list meets the
+  contract without breaking a caller.
 
 ### Changed
 

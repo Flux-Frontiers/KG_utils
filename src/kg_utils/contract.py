@@ -85,7 +85,6 @@ __all__ = [
     "check_node",
     "check_pack",
     "check_query",
-    "snippet_from_offsets",
 ]
 
 #: The constructor parameters every federated KG accepts, in this order. The
@@ -134,38 +133,6 @@ class NodeList(list):
     def nodes(self) -> NodeList:
         """The nodes: this list."""
         return self
-
-
-def snippet_from_offsets(
-    path: str, text: str, char_start: int, char_end: int, context: int = 0
-) -> Snippet:
-    """Build a contract snippet from a character span of a file's text.
-
-    For a KG that stores ``char_start``/``char_end`` into a source file rather
-    than line numbers. The span is turned into 1-based inclusive lines and
-    widened by ``context`` lines each way, within the file.
-
-    :param path: The file, as the snippet should name it.
-    :param text: The file's full text.
-    :param char_start: First character of the span.
-    :param char_end: Character after the span.
-    :param context: Extra lines before and after.
-    :return: The snippet, its text the lines it spans.
-    """
-    lines = text.splitlines(keepends=True)
-    char_start = max(0, min(char_start, len(text)))
-    char_end = max(char_start, min(char_end, len(text)))
-    n_lines = max(len(lines), 1)
-    first = min(text.count("\n", 0, char_start) + 1, n_lines)
-    last = min(text.count("\n", 0, max(char_start, char_end - 1)) + 1, n_lines)
-    start = max(1, first - context)
-    end = min(n_lines, last + context)
-    return {
-        "path": path,
-        "text": "".join(lines[start - 1 : end]).rstrip("\n"),
-        "start": start,
-        "end": end,
-    }
 
 
 def _is_number(value: Any) -> bool:
