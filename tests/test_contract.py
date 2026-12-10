@@ -13,11 +13,13 @@ import pytest
 
 from kg_utils.contract import (
     CONSTRUCTOR_PARAMS,
+    NodeList,
     check_constructor,
     check_methods,
     check_node,
     check_pack,
     check_query,
+    snippet_from_offsets,
 )
 from kg_utils.pipeline import KGModule
 from tests.test_pipeline_module import _TextKG
@@ -268,3 +270,54 @@ class TestCheckQueryAndPack:
         assert check_query(_FakeKG([]), "q") == [
             "query('q') returned no nodes; pick a query with hits"
         ]
+
+    def test_tied_scores_are_reported_as_untestable(self) -> None:
+        problems = check_query(_FakeKG([0.6, 0.6]), "q")
+        assert problems == [
+            "query('q'): every hit scores 0.6, so min_score cannot be tested; pick another query"
+        ]
+
+
+class TestNodeList:
+    def test_it_is_a_list_and_its_own_nodes(self) -> None:
+        result = NodeList([_node()])
+        assert result == [_node()]
+        assert result.nodes is result
+
+    def test_a_kg_returning_one_meets_the_query_check(self) -> None:
+        class KG:
+            def query(self, q, k=8, min_score=0.0):
+                hits = [
+                    _node(id="a", relevance={"semantic": 0.9, "score": 1.0}),
+                    _node(id="b", relevance={"semantic": 0.4, "score": 0.44}),
+                ]
+                return NodeList(h for h in hits if h["relevance"]["semantic"] >= min_score)
+
+        assert check_query(KG(), "q") == []
+
+
+class TestSnippetFromOffsets:
+    TEXT = "one\ntwo\nthree\nfour\nfive\n"
+
+    def test_a_span_inside_one_line(self) -> None:
+        start = self.TEXT.index("three")
+        assert snippet_from_offsets("a.txt", self.TEXT, start, start + 5) == {
+            "path": "a.txt",
+            "text": "three",
+            "start": 3,
+            "end": 3,
+        }
+
+    def test_a_span_across_lines_ending_at_a_newline(self) -> None:
+        start, end = self.TEXT.index("two"), self.TEXT.index("four")
+        snip = snippet_from_offsets("a.txt", self.TEXT, start, end)
+        assert (snip["start"], snip["end"], snip["text"]) == (2, 3, "two\nthree")
+
+    def test_context_widens_within_the_file(self) -> None:
+        start = self.TEXT.index("three")
+        snip = snippet_from_offsets("a.txt", self.TEXT, start, start + 5, context=5)
+        assert (snip["start"], snip["end"]) == (1, 5)
+
+    def test_offsets_past_the_end_are_clamped(self) -> None:
+        snip = snippet_from_offsets("a.txt", self.TEXT, 900, 999)
+        assert (snip["start"], snip["end"], snip["text"]) == (5, 5, "five")

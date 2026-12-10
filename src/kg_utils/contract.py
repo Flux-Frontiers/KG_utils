@@ -73,6 +73,7 @@ from typing import Any, NotRequired, Required, TypedDict
 
 __all__ = [
     "CONSTRUCTOR_PARAMS",
+    "NodeList",
     "Relevance",
     "ResultNode",
     "Snippet",
@@ -81,6 +82,7 @@ __all__ = [
     "check_node",
     "check_pack",
     "check_query",
+    "snippet_from_offsets",
 ]
 
 #: The constructor parameters every federated KG accepts, in this order. The
@@ -115,6 +117,52 @@ class ResultNode(TypedDict, total=False):
     docstring: NotRequired[str | None]
     metadata: NotRequired[dict[str, Any] | None]
     snippet: NotRequired[Snippet]
+
+
+class NodeList(list):
+    """A list of result nodes that is also a result: ``.nodes`` is the list itself.
+
+    For a KG whose ``query`` or ``pack`` has always returned a plain list:
+    returning a ``NodeList`` meets the contract without breaking a caller that
+    iterates, indexes or measures the list.
+    """
+
+    @property
+    def nodes(self) -> NodeList:
+        """The nodes: this list."""
+        return self
+
+
+def snippet_from_offsets(
+    path: str, text: str, char_start: int, char_end: int, context: int = 0
+) -> Snippet:
+    """Build a contract snippet from a character span of a file's text.
+
+    For a KG that stores ``char_start``/``char_end`` into a source file rather
+    than line numbers. The span is turned into 1-based inclusive lines and
+    widened by ``context`` lines each way, within the file.
+
+    :param path: The file, as the snippet should name it.
+    :param text: The file's full text.
+    :param char_start: First character of the span.
+    :param char_end: Character after the span.
+    :param context: Extra lines before and after.
+    :return: The snippet, its text the lines it spans.
+    """
+    lines = text.splitlines(keepends=True)
+    char_start = max(0, min(char_start, len(text)))
+    char_end = max(char_start, min(char_end, len(text)))
+    n_lines = max(len(lines), 1)
+    first = min(text.count("\n", 0, char_start) + 1, n_lines)
+    last = min(text.count("\n", 0, max(char_start, char_end - 1)) + 1, n_lines)
+    start = max(1, first - context)
+    end = min(n_lines, last + context)
+    return {
+        "path": path,
+        "text": "".join(lines[start - 1 : end]).rstrip("\n"),
+        "start": start,
+        "end": end,
+    }
 
 
 def _is_number(value: Any) -> bool:
@@ -244,7 +292,9 @@ def check_query(kg: Any, q: str, k: int = 5) -> list[str]:
         return [f"query({q!r}) returned no nodes; pick a query with hits"]
     scores = sorted({n["relevance"]["semantic"] for n in nodes})
     if len(scores) < 2:
-        return []  # one distinct score leaves no hit to drop, so min_score cannot be tested
+        return [
+            f"query({q!r}): every hit scores {scores[0]}, so min_score cannot be tested; pick another query"
+        ]
     floor = scores[1]  # the lowest score falls below it
     kept, problems = _call(kg, "query", q, k=k, min_score=floor)
     if kept is None or problems:
