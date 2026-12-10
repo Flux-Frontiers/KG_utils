@@ -20,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`NodeList` in `kg_utils.contract`.** A list whose `.nodes` is itself,
   so a KG whose `query` or `pack` has returned a plain list meets the
   contract without breaking a caller.
+- **`KGModule` takes `embedder=`.** A module given a
+  `kg_utils.embedder.Embedder` embeds with it and loads no model of its
+  own, so a caller serving many KGs holds one model. It was possible only
+  by setting the private `_embedder` after construction. The contract now
+  names the parameter, and `check_embedder(make_kg, embedder, q)` opens a
+  built KG with a counting wrapper and reports a constructor that rejects
+  the embedder or a query that does not use it.
 
 ### Changed
 

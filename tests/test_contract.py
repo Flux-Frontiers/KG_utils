@@ -15,6 +15,7 @@ from kg_utils.contract import (
     CONSTRUCTOR_PARAMS,
     NodeList,
     check_constructor,
+    check_embedder,
     check_methods,
     check_node,
     check_pack,
@@ -275,6 +276,66 @@ class TestCheckQueryAndPack:
         assert problems == [
             "query('q'): every hit scores 0.6, so min_score cannot be tested; pick another query"
         ]
+
+
+class _Vectors:
+    """An embedder for the fake KGs below: every text is the same vector."""
+
+    dim = 2
+
+    def embed_query(self, query):
+        return [1.0, 0.0]
+
+
+class TestCheckEmbedder:
+    def test_a_kg_that_embeds_with_what_it_is_given_has_no_problems(self) -> None:
+        class KG(_FakeKG):
+            def __init__(self, embedder=None) -> None:
+                super().__init__([0.9])
+                self.embedder = embedder
+
+            def query(self, q, k=8, min_score=0.0, **kwargs):
+                self.embedder.embed_query(q)
+                return super().query(q, k=k, min_score=min_score)
+
+        assert check_embedder(lambda e: KG(embedder=e), _Vectors(), "q") == []
+
+    def test_a_constructor_that_rejects_the_embedder_is_reported(self) -> None:
+        class KG(_FakeKG):
+            def __init__(self) -> None:
+                super().__init__([0.9])
+
+        problems = check_embedder(lambda e: KG(embedder=e), _Vectors(), "q")
+        assert len(problems) == 1
+        assert problems[0].startswith("the constructor does not take embedder")
+
+    def test_a_kg_that_ignores_the_embedder_is_reported(self) -> None:
+        class KG(_FakeKG):
+            def __init__(self, embedder=None) -> None:
+                super().__init__([0.9])
+
+        assert check_embedder(lambda e: KG(embedder=e), _Vectors(), "q") == [
+            "query() did not embed the query with the embedder it was given"
+        ]
+
+    def test_the_wrapper_passes_other_attributes_through(self) -> None:
+        seen = []
+
+        class KG(_FakeKG):
+            def __init__(self, embedder=None) -> None:
+                super().__init__([0.9])
+                seen.append(embedder.dim)
+
+        check_embedder(lambda e: KG(embedder=e), _Vectors(), "q")
+        assert seen == [2]
+
+
+@pytest.mark.integration
+def test_a_kgmodule_embeds_with_the_embedder_it_is_given(kg: _TextKG) -> None:
+    problems = check_embedder(
+        lambda e: _TextKG(kg.repo_root, embedder=e), kg.embedder, "graph store"
+    )
+    assert problems == []
 
 
 class TestNodeList:

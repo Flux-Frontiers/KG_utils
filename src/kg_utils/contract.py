@@ -12,13 +12,19 @@ a visible change to a contract rather than a silent one.
 
 Constructor::
 
-    KG(repo_root, db_path=None, vectors_path=None, ...)
+    KG(repo_root, db_path=None, vectors_path=None, embedder=None, ...)
 
 The root comes first and is passed positionally, so its name is the KG's own
 (``corpus_root`` in DocKG, ``root`` in DiaryKG). ``db_path`` and
 ``vectors_path`` are named parameters with defaults, resolving to the KG's
 own layout under the root; they are how a registry points a KG at a store
-kept anywhere else.
+kept anywhere else. ``embedder`` is a ``kg_utils.embedder.Embedder`` the
+caller already holds: a KG given one embeds with it and loads no model of
+its own, which is how kgrag serves many KGs from one model. The caller
+answers for it matching the model the store was built with.
+:func:`check_embedder` tests it. PyCodeKG, SwiftKG, TypeScriptKG and
+GenealogyKG, whose constructors predate the parameter, take it at their
+next release; until then kgrag sets their ``_embedder`` after construction.
 
 Methods::
 
@@ -72,6 +78,7 @@ License: Elastic 2.0
 from __future__ import annotations
 
 import inspect
+from collections.abc import Callable
 from typing import Any, NotRequired, Required, TypedDict
 
 __all__ = [
@@ -81,6 +88,7 @@ __all__ = [
     "ResultNode",
     "Snippet",
     "check_constructor",
+    "check_embedder",
     "check_methods",
     "check_node",
     "check_pack",
@@ -207,6 +215,51 @@ def check_constructor(cls: type) -> list[str]:
         if param.default is inspect.Parameter.empty:
             problems.append(f"{name!r} must have a default")
     return problems
+
+
+class _CountingEmbedder:
+    """Passes every call to the embedder it wraps and counts the embedding calls."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+        self.calls = 0
+
+    def embed_query(self, query: str) -> list[float]:
+        self.calls += 1
+        return self._inner.embed_query(query)
+
+    def embed_texts(self, texts: list[str], *args: Any, **kwargs: Any) -> list[list[float]]:
+        self.calls += 1
+        return self._inner.embed_texts(texts, *args, **kwargs)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+
+def check_embedder(make_kg: Callable[[Any], Any], embedder: Any, q: str) -> list[str]:
+    """Open a built KG with an embedder and list the ways it fails to use it.
+
+    The check is behavioral, like :func:`check_query`: results cannot show
+    which embedder answered when both hold the same model, so the embedder
+    is wrapped and its calls are counted. A count shows the embedder was
+    used, not that the KG loaded no second model; a KG's own tests assert
+    that against its own loader.
+
+    :param make_kg: Opens the KG with the embedder it is passed, for example
+        ``lambda e: MyKG(root, embedder=e)``.
+    :param embedder: A ``kg_utils.embedder.Embedder`` for the store's model.
+    :param q: A query to run.
+    :return: One message per problem; empty when the KG uses the embedder.
+    """
+    counting = _CountingEmbedder(embedder)
+    try:
+        kg = make_kg(counting)
+    except TypeError as exc:
+        return [f"the constructor does not take embedder: {exc}"]
+    kg.query(q, k=1)
+    if not counting.calls:
+        return ["query() did not embed the query with the embedder it was given"]
+    return []
 
 
 def check_methods(cls: type) -> list[str]:

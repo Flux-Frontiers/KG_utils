@@ -356,6 +356,7 @@ class KGModule(ABC):
         model: str = DEFAULT_MODEL,
         table: str = "kg_nodes",
         vector_backend: str = "auto",
+        embedder: Embedder | None = None,
     ) -> None:
         self.repo_root = Path(repo_root).resolve()
         _dir = self.repo_root / self._default_dir
@@ -382,7 +383,7 @@ class KGModule(ABC):
 
         self._store: GraphStore | None = None
         self._index: SemanticIndex | None = None
-        self._embedder: Embedder | None = None
+        self._embedder: Embedder | None = embedder
 
     # ------------------------------------------------------------------
     # Abstract interface — domain authors implement these
