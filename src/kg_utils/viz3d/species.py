@@ -194,11 +194,13 @@ SPECIES: dict[str, Habit] = {
         pipe_exponent=2.6,
         droop=0.05,
     ),
-    # London plane: a long clean bole under a tall egg-shaped crown.
+    # London plane: a long clean bole under a tall egg-shaped crown.  width
+    # keeps its sacred-texts grove in the web forest the size the stone pine's
+    # was.
     "plane": Habit(
         plumb_trunk=True,
         envelope="ovoid",
-        width=1.05,
+        width=1.038,
         clear_bole=0.38,
         leader=0.30,
         lift=1.2,
@@ -358,7 +360,7 @@ SPECIES: dict[str, Habit] = {
         droop=0.30,
     ),
     # Common fig: a wide crown on a short trunk that forks low.  width and
-    # spread keep its two web-forest groves within 0.2 m of the stone pine's.
+    # spread keep its ancient-classical grove the size the stone pine's was.
     # leader stays above 0: near 0 a low trunk leans before its first fork.
     "fig": Habit(
         plumb_trunk=True,

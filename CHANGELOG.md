@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   takes there, at a width that keeps that grove its size. The fir, Douglas
   fir, stone pine and blackthorn stay in the table.
 
+### Changed
+
+- **The London plane is 1% narrower** (`SPECIES["plane"]` width 1.05 to
+  1.038). It now grows the sacred-texts grove in the Knowledge Press web
+  forest, and this width keeps that grove its size.
+
 ## [0.35.0] - 2026-12-10
 
 ### Added
