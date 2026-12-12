@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Five deciduous species**, sixteen in all, for the Knowledge Press web
+  forest: `SPECIES["ginkgo"]` (*Ginkgo biloba*, an open cone),
+  `SPECIES["larch"]` (*Larix decidua*, the Douglas fir's cone with hanging
+  side shoots), `SPECIES["fig"]` (*Ficus carica*, a wide crown on a short
+  trunk) and `SPECIES["beech"]` and `SPECIES["copperbeech"]` (*Fagus
+  sylvatica* and its dark-leaved form, one habit: a trunk that forks into
+  rising limbs). Each keeps the envelope of the species whose grove it
+  takes there, at a width that keeps that grove its size. The fir, Douglas
+  fir, stone pine and blackthorn stay in the table.
+
 ## [0.35.0] - 2026-12-10
 
 ### Added
