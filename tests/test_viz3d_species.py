@@ -206,7 +206,7 @@ class TestDroop:
 def test_species_table_is_plain_numbers() -> None:
     table = species_table()
     assert sorted(table) == sorted(SPECIES)
-    assert len(table) == 11
+    assert len(table) == 16
     assert table["willow"]["droop"] == SPECIES["willow"].droop
     assert all(
         isinstance(v, (int, float, str, bool)) for row in table.values() for v in row.values()

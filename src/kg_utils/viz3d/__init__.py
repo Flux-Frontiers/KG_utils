@@ -21,8 +21,9 @@ lazily, so this extra stays light for callers that just want positions.
 
 :mod:`~kg_utils.viz3d.species` makes those trees look like species: a
 :class:`Habit` shapes the crown envelope and how the wood grows toward it, and
-:data:`SPECIES` holds eleven tuned presets (oak, chestnut, fir, plane,
-blackthorn, pine, birch, willow, poplar, maple, douglas).
+:data:`SPECIES` holds sixteen tuned presets (oak, chestnut, fir, plane,
+blackthorn, pine, birch, willow, poplar, maple, douglas, ginkgo, larch, fig,
+beech, copperbeech).
 """
 
 from kg_utils.viz3d.layout import (

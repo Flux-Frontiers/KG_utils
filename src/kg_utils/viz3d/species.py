@@ -19,7 +19,7 @@ The data still decides everything that carries meaning — height, how many
 sections, one crown point per chunk that the wood must reach.  The habit only
 decides where those points sit in space and how the wood gets to them.
 
-:data:`SPECIES` holds eleven tuned presets.  :func:`vary_habit` nudges one by a
+:data:`SPECIES` holds sixteen tuned presets.  :func:`vary_habit` nudges one by a
 seeded few percent per tree so a grove of one species is not a row of clones;
 vary once per tree and pass the same habit to both :func:`crown_sections` and
 ``grow_tree``.
@@ -126,7 +126,24 @@ class Habit:
 DEFAULT_HABIT = Habit()
 
 
-#: Eleven tuned species.  The web forest mirrors these numbers.
+#: The beech and the copper beech grow alike; only their leaf colors differ.
+_BEECH = Habit(
+    plumb_trunk=True,
+    envelope="vase",
+    width=1.38,
+    clear_bole=0.30,
+    leader=0.25,
+    spread=1.1,
+    lift=0.9,
+    tropism=0.16,
+    influence=14,
+    step=1.05,
+    jitter=0.12,
+    pipe_exponent=2.1,
+    droop=0.04,
+)
+
+#: Sixteen tuned species.  The web forest mirrors the ones it grows.
 SPECIES: dict[str, Habit] = {
     # English oak: short bole, broad low dome, long gnarled horizontal limbs.
     "oak": Habit(
@@ -177,11 +194,13 @@ SPECIES: dict[str, Habit] = {
         pipe_exponent=2.6,
         droop=0.05,
     ),
-    # London plane: a long clean bole under a tall egg-shaped crown.
+    # London plane: a long clean bole under a tall egg-shaped crown.  width
+    # keeps its sacred-texts grove in the web forest the size the stone pine's
+    # was.
     "plane": Habit(
         plumb_trunk=True,
         envelope="ovoid",
-        width=1.05,
+        width=1.038,
         clear_bole=0.38,
         leader=0.30,
         lift=1.2,
@@ -306,6 +325,63 @@ SPECIES: dict[str, Habit] = {
         pipe_exponent=2.5,
         droop=0.15,
     ),
+    # Ginkgo: an open cone on one leader, sparse limbs that angle up.  width
+    # and spread keep its web-forest grove the size the silver fir's was.
+    "ginkgo": Habit(
+        plumb_trunk=True,
+        envelope="cone",
+        width=0.926,
+        clear_bole=0.20,
+        leader=0.80,
+        spread=0.84,
+        lift=0.6,
+        tropism=0.22,
+        influence=12,
+        step=0.95,
+        jitter=0.16,
+        pipe_exponent=2.4,
+    ),
+    # European larch: the Douglas fir's cone and clear bole with side shoots
+    # that hang.  width keeps its web-forest grove the size the Douglas fir's
+    # was.
+    "larch": Habit(
+        plumb_trunk=True,
+        envelope="cone",
+        width=1.056,
+        clear_bole=0.30,
+        leader=0.95,
+        spread=0.75,
+        lift=0.1,
+        tropism=0.18,
+        influence=12,
+        step=0.85,
+        jitter=0.10,
+        pipe_exponent=2.5,
+        droop=0.30,
+    ),
+    # Common fig: a wide crown on a short trunk that forks low.  width and
+    # spread keep its ancient-classical grove the size the stone pine's was.
+    # leader stays above 0: near 0 a low trunk leans before its first fork.
+    "fig": Habit(
+        plumb_trunk=True,
+        envelope="umbrella",
+        width=1.356,
+        clear_bole=0.22,
+        leader=0.15,
+        spread=1.03,
+        lift=0.7,
+        tropism=0.08,
+        influence=14,
+        step=1.05,
+        jitter=0.20,
+        pipe_exponent=2.1,
+        droop=0.05,
+    ),
+    # European beech: a smooth trunk that forks into rising limbs.  width
+    # keeps its web-forest grove the size the blackthorn's was.
+    "beech": _BEECH,
+    # Copper beech: the beech's dark-leaved form.  Same wood, other colors.
+    "copperbeech": _BEECH,
 }
 
 

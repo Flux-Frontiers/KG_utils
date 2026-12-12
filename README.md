@@ -533,8 +533,9 @@ wood = tree_mesh(skeleton)          # needs pyvista; see below
 `Habit` sets where the crown sits — an envelope (`dome`, `cone`, `umbrella`,
 `spindle`, ...), width, clear bole, whorls — and how the wood grows toward it:
 tropism, reach, step, jitter, taper, a central leader, and gravity droop.
-`SPECIES` holds eleven tuned presets (oak, chestnut, fir, plane, blackthorn,
-pine, birch, willow, poplar, maple, douglas). The data still sets the height, the sections and
+`SPECIES` holds sixteen tuned presets (oak, chestnut, fir, plane, blackthorn,
+pine, birch, willow, poplar, maple, douglas, ginkgo, larch, fig, beech,
+copperbeech). The data still sets the height, the sections and
 one crown point per chunk; the habit only decides where they sit and how the
 wood reaches them.
 
