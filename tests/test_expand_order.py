@@ -68,6 +68,7 @@ def test_a_set_of_seeds_is_still_accepted(store: GraphStore) -> None:
 
 from kg_utils.extractor import KGExtractor  # noqa: E402
 from kg_utils.pipeline import KGModule  # noqa: E402
+from kg_utils.testing import HashEmbedder  # noqa: E402
 
 # Three matches of falling strength, all linked to one hub that matches nothing.
 _DOCS = {"s1": "alpha beta gamma", "s2": "alpha beta", "s3": "alpha", "hub": "zzz"}
@@ -114,10 +115,8 @@ class _KG(KGModule):
 
 
 def _kg(repo: Path) -> _KG:
-    from tests.test_drop_index import _HashEmbedder  # needs numpy and sqlite-vec
-
     kg = _KG(repo)
-    kg._embedder = _HashEmbedder()
+    kg._embedder = HashEmbedder()
     return kg
 
 

@@ -4,15 +4,13 @@
 place, so a graph-only rebuild followed by ``query()`` seeded from nodes the
 new graph might no longer hold -- found in vault_kg, whose CLI deleted the
 stale index itself, while connectome_kg only warned. The base class now
-drops it. A hashing embedder stands in for the model, so these run without
-the ``semantic`` extra's torch stack; they need numpy and sqlite-vec.
+drops it. ``kg_utils.testing.HashEmbedder`` stands in for the model, so
+these run without the ``semantic`` extra's torch stack; they need numpy and
+sqlite-vec.
 """
 
 from __future__ import annotations
 
-import hashlib
-import math
-import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -21,28 +19,12 @@ import pytest
 pytest.importorskip("numpy")
 pytest.importorskip("sqlite_vec")
 
-from kg_utils.embedder import Embedder  # noqa: E402
 from kg_utils.extractor import KGExtractor  # noqa: E402
 from kg_utils.pipeline import KGModule  # noqa: E402
 from kg_utils.semantic import SemanticIndex  # noqa: E402
 from kg_utils.specs import EdgeSpec, NodeSpec  # noqa: E402
+from kg_utils.testing import HashEmbedder  # noqa: E402
 from kg_utils.vector_backend import VectorStoreNotFoundError  # noqa: E402
-
-
-class _HashEmbedder(Embedder):
-    """Deterministic bag-of-words hashing embedder: no model download."""
-
-    dim = 32
-
-    def embed_texts(self, texts: list[str], encode_batch_size: int = 32) -> list[list[float]]:
-        out = []
-        for text in texts:
-            v = [0.0] * self.dim
-            for tok in re.findall(r"[a-z]+", text.lower()):
-                v[int(hashlib.md5(tok.encode()).hexdigest(), 16) % self.dim] += 1.0
-            norm = math.sqrt(sum(x * x for x in v)) or 1.0
-            out.append([x / norm for x in v])
-        return out
 
 
 class _Extractor(KGExtractor):
@@ -91,7 +73,7 @@ def repo(tmp_path: Path) -> Path:
 
 def _kg(repo: Path) -> _KG:
     kg = _KG(repo)
-    kg._embedder = _HashEmbedder()
+    kg._embedder = HashEmbedder()
     return kg
 
 
@@ -167,6 +149,6 @@ def test_semantic_index_close_tolerates_a_backend_without_close(tmp_path: Path) 
     class _NoClose:
         pass
 
-    index = SemanticIndex(tmp_path / "v.sqlite", embedder=_HashEmbedder(), backend=_NoClose())  # type: ignore[arg-type]
+    index = SemanticIndex(tmp_path / "v.sqlite", embedder=HashEmbedder(), backend=_NoClose())  # type: ignore[arg-type]
     index.close()  # must not raise
-    SemanticIndex(tmp_path / "v.sqlite", embedder=_HashEmbedder()).close()  # no backend yet
+    SemanticIndex(tmp_path / "v.sqlite", embedder=HashEmbedder()).close()  # no backend yet
