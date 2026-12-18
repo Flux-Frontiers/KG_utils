@@ -13,9 +13,10 @@ Sub-packages / modules:
                           extra; .md/.txt/.rst need nothing).
     kg_utils.temporal   — Shared temporal contract: OCCURRED_START/OCCURRED_END/
                           RECORDED_AT metadata keys, TemporalSpan, temporal_metadata(),
-                          read_span(), spine_id(), spine_chain(). Lets a federated
-                          query filter and order dated nodes across every module
-                          without knowing which one produced them.
+                          read_span(), check_period(), spine_id(), spine_chain().
+                          Lets a federated query filter and order dated nodes
+                          across every module without knowing which one produced
+                          them.
     kg_utils.snapshots  — Snapshot, SnapshotManager, SnapshotManifest, etc.
     kg_utils.embed      — Embedder protocol, DEFAULT_MODEL, KNOWN_MODELS,
                           kg_model_cache_dir(), resolve_model_path().
@@ -30,6 +31,7 @@ Sub-packages / modules:
     kg_utils.retrieval  — Shared retrieval helpers: hit_to_dict, attach_content_by_sqlite.
     kg_utils.analysis   — ScoreSet, load_scores, available_metrics: persisted
                           centrality read back for ranking and visual encoding.
+    kg_utils.testing    — HashEmbedder: a model-free embedder for KG test suites.
     kg_utils.mcp        — make_server, KGServer, add_mcp_command, kg_from, manifest:
                           one MCP server base for every KG module, with the
                           fleet's canonical tools (stats, query, pack, get_node,

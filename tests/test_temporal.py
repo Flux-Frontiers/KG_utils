@@ -8,6 +8,7 @@ distinction, and open-ended query windows.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
@@ -18,6 +19,7 @@ from kg_utils.temporal import (
     RECORDED_AT,
     TEMPORAL_KEYS,
     TemporalSpan,
+    check_period,
     parse_temporal,
     read_span,
     spine_chain,
@@ -249,3 +251,37 @@ def test_spine_ids_sort_chronologically() -> None:
         "t:2026-08-09",
         "t:2026-08-17",
     ]
+
+
+# -- check_period --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [
+        (None, None),
+        ("", ""),
+        ("2026", None),
+        (None, "2026-10"),
+        ("2026-10", "2026-10"),
+        ("2026-10-31", "2026-10"),  # the end covers all of October
+        ("2026-10-06", "2026"),
+        (date(2026, 1, 1), datetime(2026, 1, 1, tzinfo=UTC)),
+    ],
+)
+def test_check_period_accepts(start, end) -> None:
+    check_period(start, end)
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "message"),
+    [
+        ("last week", None, "not a date: 'last week' (use 2026, 2026-10 or 2026-10-06)"),
+        (None, "2026-13", "not a date: '2026-13'"),
+        ("2026-10", "2026-09", "start '2026-10' is after end '2026-09'"),
+        ("2027", "2026-12-31", "start '2027' is after end '2026-12-31'"),
+    ],
+)
+def test_check_period_rejects(start, end, message) -> None:
+    with pytest.raises(ValueError, match=re.escape(message)):
+        check_period(start, end)

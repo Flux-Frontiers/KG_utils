@@ -681,7 +681,7 @@ class KGModule(ABC):
         hits = self.index.search(q_norm, k=k)
         if min_score > 0.0:
             hits = [h for h in hits if semantic_score_from_distance(h.distance) >= min_score]
-        seed_ids: set[str] = {h.id for h in hits}
+        seed_ids: list[str] = list(dict.fromkeys(h.id for h in hits))  # best match first
         seed_rank: dict[str, float] = {h.id: h.distance for h in hits}
         q_toks = query_tokens(q_norm)
 
@@ -810,7 +810,7 @@ class KGModule(ABC):
         seed_rank: dict[str, dict[str, Any]] = {
             h.id: {"rank": h.rank, "dist": h.distance} for h in hits
         }
-        seed_ids: set[str] = set(seed_rank.keys())
+        seed_ids: list[str] = list(seed_rank)  # best match first
         q_toks = query_tokens(q_norm)
         warnings: list[str] = []
 

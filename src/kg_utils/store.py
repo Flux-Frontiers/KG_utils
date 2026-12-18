@@ -376,24 +376,30 @@ class GraphStore:
 
     def expand(
         self,
-        seed_ids: set[str],
+        seed_ids: Iterable[str],
         *,
         hop: int = 1,
         rels: tuple[str, ...] = DEFAULT_RELS,
     ) -> dict[str, ProvMeta]:
         """Expand the graph from *seed_ids* up to *hop* hops.
 
-        :param seed_ids: Starting node IDs (hop 0).
+        A node reached from more than one seed at the same hop is credited
+        (``via_seed``) to the seed that comes first in *seed_ids*, so pass the
+        seeds best match first. A set gives no such order.
+
+        :param seed_ids: Starting node IDs (hop 0), best match first.
         :param hop: Maximum number of hops to traverse.
         :param rels: Edge relation types to follow.
         :return: ``{node_id: ProvMeta}`` for all reachable nodes.
         """
         rels = tuple(rels)
-        meta: dict[str, ProvMeta] = {sid: ProvMeta(best_hop=0, via_seed=sid) for sid in seed_ids}
-        frontier: set[str] = set(seed_ids)
+        meta: dict[str, ProvMeta] = {}
+        for sid in seed_ids:
+            meta.setdefault(sid, ProvMeta(best_hop=0, via_seed=sid))
+        frontier: list[str] = list(meta)
 
         for h in range(1, hop + 1):
-            nxt: set[str] = set()
+            nxt: list[str] = []
             for nid in frontier:
                 rows = self.con.execute(
                     f"""
@@ -407,10 +413,7 @@ class GraphStore:
                     for cand in (src, dst):
                         if cand not in meta:
                             meta[cand] = ProvMeta(best_hop=h, via_seed=meta[nid].via_seed)
-                            nxt.add(cand)
-                        elif h < meta[cand].best_hop:
-                            meta[cand] = ProvMeta(best_hop=h, via_seed=meta[nid].via_seed)
-                            nxt.add(cand)
+                            nxt.append(cand)
             frontier = nxt
 
         return meta
