@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`kg_utils.mcp.plugin`** generates a module's Claude Code plugin from its
+  live server, without opening the KG. `render_plugin()` returns and
+  `write_plugin()` writes `.claude-plugin/plugin.json` (name and version from
+  the server; description, author, links, license and keywords from the
+  installed package's metadata), `.mcp.json`, the `bin/<server>-mcp`
+  wrapper and `skills/<skill>/references/tools.md`. The wrapper runs the
+  global tool (`~/.local/bin` first, then `PATH`), refuses a `.venv/bin`
+  copy and prints the `uv tool install` line when the tool is missing.
+  Hand-written skills are left alone, and regenerating gives identical bytes.
+- **`<tool> mcp --write-plugin DIR`** on the standard command writes the
+  plugin there and exits. The package is found from the module that
+  registered the command; `add_mcp_command()` takes `package=` and `skill=`
+  where that is not enough.
+
 ## [0.36.0] - 2026-12-12
 
 ### Added

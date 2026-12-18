@@ -12,7 +12,7 @@ One command shape, built here, ends that:
 
     <tool> mcp [--repo DIR] [--db FILE] [--vectors FILE] [--model NAME]
                [--transport stdio|streamable-http] [--host H] [--port N]
-               [--manifest]
+               [--manifest] [--write-plugin DIR]
 
 ``--repo``, ``--db``, ``--vectors`` and ``--model`` are the
 :class:`~kg_utils.pipeline.KGModule` constructor's own arguments. ``--db`` and
@@ -21,6 +21,8 @@ one is taken relative to ``--repo``, so a config that names
 ``--repo /abs/repo --db .mykg/graph.sqlite`` works from any directory.
 ``--model`` defaults to the module's own model. ``--manifest`` prints the
 server's tool list as JSON and exits without opening the graph.
+``--write-plugin DIR`` writes the module's Claude Code plugin files there
+(:mod:`kg_utils.mcp.plugin`) and exits, also without opening the graph.
 
 Author: Eric G. Suchanek, PhD
 License: Elastic 2.0
@@ -48,8 +50,22 @@ __all__ = ["BuildServer", "add_mcp_command"]
 BuildServer = Callable[[Path, Path | None, Path | None, str | None], "KGServer"]
 
 
+def _distribution(build_server: BuildServer) -> str | None:
+    """Return the installed distribution that provides *build_server*'s package."""
+    from importlib.metadata import packages_distributions  # noqa: PLC0415
+
+    top = getattr(build_server, "__module__", "").split(".")[0]
+    dists = packages_distributions().get(top, [])
+    return dists[0] if len(dists) == 1 else None
+
+
 def add_mcp_command(
-    cli: click.Group, build_server: BuildServer, *, name: str = "mcp"
+    cli: click.Group,
+    build_server: BuildServer,
+    *,
+    name: str = "mcp",
+    package: str | None = None,
+    skill: str | None = None,
 ) -> click.Command:
     """Add the standard ``mcp`` subcommand to a module's click group.
 
@@ -71,6 +87,10 @@ def add_mcp_command(
     :param cli: The module's top-level click group.
     :param build_server: Builds the server from the command's path options.
     :param name: Subcommand name.
+    :param package: Distribution name for ``--write-plugin``. Default: the
+        installed distribution that provides *build_server*'s package.
+    :param skill: Skill folder for ``--write-plugin``'s tool reference.
+        Default: the server's name.
     :return: The registered command.
     """
 
@@ -116,6 +136,13 @@ def add_mcp_command(
         is_flag=True,
         help="Print the server's tools as JSON and exit, without opening the graph.",
     )
+    @click.option(
+        "--write-plugin",
+        "plugin_dir",
+        type=click.Path(file_okay=False, path_type=Path),
+        default=None,
+        help="Write the Claude Code plugin's generated files to DIR and exit.",
+    )
     def mcp_command(
         repo: Path,
         db: Path | None,
@@ -125,6 +152,7 @@ def add_mcp_command(
         host: str,
         port: int,
         show_manifest: bool,
+        plugin_dir: Path | None,
     ) -> None:
         """Serve this knowledge graph to an AI agent over MCP."""
         from kg_utils.mcp.server import manifest, run  # noqa: PLC0415 -- see add_mcp_command
@@ -137,6 +165,18 @@ def add_mcp_command(
         server = build_server(root, under_repo(db), under_repo(vectors), model)
         if show_manifest:
             click.echo(json.dumps(manifest(server), indent=2))
+            return
+        if plugin_dir is not None:
+            from kg_utils.mcp.plugin import write_plugin  # noqa: PLC0415
+
+            dist = package or _distribution(build_server)
+            if dist is None:
+                raise click.UsageError(
+                    "cannot tell which package provides this server; "
+                    "pass package= to add_mcp_command"
+                )
+            for path in write_plugin(server, plugin_dir, package=dist, skill=skill):
+                click.echo(path)
             return
         run(server, transport, host=host, port=port)
 
