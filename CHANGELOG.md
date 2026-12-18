@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`query` and `pack` give the same results on every run.**
+  `GraphStore.expand` walked its seeds as a set, so a node next to two
+  matches was credited (`via_seed`) to whichever one Python's string
+  hashing put first, and ranked by that match. Results changed from one
+  process to the next, and such a node could rank by the weaker match.
+  `expand` now takes its seeds in order, best match first, and keeps that
+  order at every hop; `query` and `pack` pass them in search order. A set
+  is still accepted.
+
 ## [0.36.0] - 2026-12-12
 
 ### Added
