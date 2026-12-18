@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`kg_utils.temporal.check_period(start, end)`** rejects a query window
+  that nothing could fall in: a bound that is not an ISO-8601 date, or a
+  start after the end (the end widened to its precision, so `2026-10-31`
+  to `2026-10` passes). It raises `ValueError`. diary_kg and kgrag each
+  carried a copy; they can drop them at their next release.
+
 ### Fixed
 
 - **`query` and `pack` give the same results on every run.**
