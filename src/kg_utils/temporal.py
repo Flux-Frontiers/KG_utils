@@ -59,6 +59,7 @@ __all__ = [
     "Precision",
     "TemporalSpan",
     "TemporalValue",
+    "check_period",
     "parse_temporal",
     "read_span",
     "spine_chain",
@@ -306,6 +307,32 @@ def read_span(metadata: dict[str, Any] | None) -> TemporalSpan | None:
         recorded=recorded[0] if recorded else None,
         precision=start[1] if start else None,
     )
+
+
+def check_period(start: TemporalValue, end: TemporalValue) -> None:
+    """Reject a period that nothing could fall in.
+
+    Call it on a user's query window before filtering: a federated query
+    skips any KG that raises, so a bad bound would otherwise read as an
+    empty result.
+
+    :param start: First date, at any precision; ``None`` or blank for no
+        lower bound.
+    :param end: Last date, inclusive and widened to its precision
+        (``"2026-10"`` is all of October); ``None`` or blank for no upper
+        bound.
+    :raises ValueError: If a bound is not an ISO-8601 date, or *start* is
+        after *end*.
+    """
+    parsed = []
+    for bound in (start, end):
+        try:
+            parsed.append(parse_temporal(bound))
+        except ValueError as exc:
+            raise ValueError(f"not a date: {bound!r} (use 2026, 2026-10 or 2026-10-06)") from exc
+    first, last = parsed
+    if first and last and first[0] > _period_end(*last):
+        raise ValueError(f"start {start!r} is after end {end!r}")
 
 
 def spine_id(value: TemporalValue, granularity: Precision = "day") -> str | None:
