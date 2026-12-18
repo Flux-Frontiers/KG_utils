@@ -31,6 +31,7 @@ Sub-packages / modules:
     kg_utils.retrieval  — Shared retrieval helpers: hit_to_dict, attach_content_by_sqlite.
     kg_utils.analysis   — ScoreSet, load_scores, available_metrics: persisted
                           centrality read back for ranking and visual encoding.
+    kg_utils.testing    — HashEmbedder: a model-free embedder for KG test suites.
     kg_utils.mcp        — make_server, KGServer, add_mcp_command, kg_from, manifest:
                           one MCP server base for every KG module, with the
                           fleet's canonical tools (stats, query, pack, get_node,

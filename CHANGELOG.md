@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to `2026-10` passes). It raises `ValueError`. diary_kg and kgrag each
   carried a copy; they can drop them at their next release.
 
+- **`kg_utils.testing.HashEmbedder`**, a model-free embedder for KG test
+  suites: each word is hashed into one of `dim` dimensions (default 384),
+  so a test can build and query a real store without downloading a model.
+  swift_kg, tscode_kg, genealogy_kg and vault_kg each carry a copy in
+  their tests; they can drop it once they require this release.
+
 ### Fixed
 
 - **`query` and `pack` give the same results on every run.**
