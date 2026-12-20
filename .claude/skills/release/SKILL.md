@@ -141,8 +141,12 @@ consumer before tagging".
 1. `poetry build`; confirm the wheel's METADATA lists each new dependency
    under its intended extra only.
 2. Consumers: `FLEET_REPOS` from `kgrag_priv/scripts/fleet_audit.py`,
-   filtered to repos whose `pyproject.toml` declares `kgmodule-utils`. Never
-   glob `~/repos/*`.
+   filtered to repos whose `poetry.lock` holds `kgmodule-utils`
+   (`rg -c 'name = "kgmodule-utils"' poetry.lock`). Never glob `~/repos/*`,
+   and do not match the name in `pyproject.toml`: `_waverider` only mentions
+   it in a comment and was tested twice for nothing (0.38.0, 0.39.0).
+   `personal_agent` is on the list but its suite is never run: it needs
+   LM Studio and switches the live `~/.persagent` user. Say so in the report.
 3. Delegate to at most two testers (Sonnet is fine), each running its half
    one repo at a time. Per repo, with `env -u VIRTUAL_ENV -u POETRY_ACTIVE`:
    `poetry install --with dev --all-extras --sync`; full suite with `-rs`

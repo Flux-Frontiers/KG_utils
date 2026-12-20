@@ -1,18 +1,19 @@
-# Release Notes -- v0.38.0
+# Release Notes -- v0.39.0
 
 > Released: 2026-12-20
 
-### Changed
+### Added
 
-- **An MCP server starts in a project with no graph.** `make_server()` now
-  opens the KG on the session's first tool call, not at session start. A KG
-  whose graph file does not exist is still never served: each call returns a
-  tool error naming the missing file, and the first call after the graph is
-  built opens it, with no restart. A plugin installs a module's server for
-  every project, and refusing to start hid its tools everywhere the graph
-  was not built. An `open_kg` factory that raises is reported the same way.
-  A module test that expects the session itself to fail on a missing graph
-  must expect the tool error instead.
+- **A default store for a KG that does not live in the project.** When
+  `$<SERVER>_REPO` is set (`$VAULTKG_REPO` for the `vaultkg` server) and the
+  project under `--repo` has nothing to serve, `<tool> mcp` answers from that
+  root instead. A plugin starts a module's server on whatever project is
+  open, and a vault, a dataset or a journal is rarely in it. The project's
+  own built graph always wins, `--db` or `--vectors` turn the default off,
+  and when neither store opens the error gives both reasons. The log names
+  the store that answers. `KGServer.set_default_store()` is the same thing
+  for a module that builds its server by hand, and
+  `kg_utils.mcp.cli.default_store_variable()` gives the variable's name.
 
 ---
 
