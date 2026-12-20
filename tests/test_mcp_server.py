@@ -250,23 +250,73 @@ class _Counting(_KG):
         super().close()
 
 
-def test_lifespan_opens_once_and_closes(built: Path) -> None:
+def test_the_kg_opens_on_the_first_call_once_and_closes_with_the_session(built: Path) -> None:
     _Counting.opened = _Counting.closed = 0
     server = make_server(lambda: _Counting(built), name="mkg", kind="test")
-    _with_client(server, lambda c: c.call_tool("stats", {}))
+
+    async def calls(client: ClientSession) -> Any:
+        await client.list_tools()
+        assert _Counting.opened == 0, "listing tools opens nothing"
+        await client.call_tool("stats", {})
+        return await client.call_tool("stats", {})
+
+    assert not _with_client(server, calls).isError
     assert (_Counting.opened, _Counting.closed) == (1, 1)
 
 
-def test_an_unbuilt_graph_is_refused_not_served_empty(tmp_path: Path) -> None:
+def test_a_session_that_calls_no_tool_opens_nothing(built: Path) -> None:
+    _Counting.opened = _Counting.closed = 0
+    server = make_server(lambda: _Counting(built), name="mkg", kind="test")
+    _with_client(server, lambda c: c.list_tools())
+    assert (_Counting.opened, _Counting.closed) == (0, 0)
+
+
+def test_an_unbuilt_graph_starts_and_answers_with_a_tool_error(tmp_path: Path) -> None:
+    """The server starts anywhere; the missing graph is each call's error.
+
+    A plugin installs the server for every project, built or not. Refusing
+    to start hid the tools; serving the unbuilt graph would answer every
+    query with nothing. So the session starts and the call says what is
+    missing, without creating the file.
+    """
     _Counting.opened = _Counting.closed = 0
     server = make_server(lambda: _Counting(tmp_path), name="mkg", kind="test")
-    with pytest.raises(BaseException) as info:
-        _with_client(server, lambda c: c.call_tool("stats", {}))
-    assert "no graph at" in repr(info.value) or any(
-        "no graph at" in str(e) for e in getattr(info.value, "exceptions", ())
-    )
-    assert not (tmp_path / ".mkg" / "graph.sqlite").exists(), "refusing must not create the file"
-    assert _Counting.closed == 1
+
+    async def calls(client: ClientSession) -> Any:
+        tools = await client.list_tools()
+        return tools, await client.call_tool("stats", {})
+
+    tools, result = _with_client(server, calls)
+    assert [t.name for t in tools.tools] == list(CANONICAL_TOOLS)
+    assert result.isError
+    assert "no graph at" in _text(result)
+    assert not (tmp_path / ".mkg" / "graph.sqlite").exists(), "the check must not create the file"
+    assert _Counting.opened == _Counting.closed == 1, "the KG opened for the check is closed"
+
+
+def test_a_graph_built_mid_session_answers_without_a_restart(tmp_path: Path) -> None:
+    server = make_server(lambda: _KG(tmp_path), name="mkg", kind="test")
+
+    async def calls(client: ClientSession) -> Any:
+        before = await client.call_tool("stats", {})
+        kg = _KG(tmp_path)
+        kg.build_graph(wipe=True)
+        kg.close()
+        return before, await client.call_tool("stats", {})
+
+    before, after = _with_client(server, calls)
+    assert before.isError
+    assert not after.isError
+
+
+def test_a_factory_that_raises_is_a_tool_error_not_a_dead_server(tmp_path: Path) -> None:
+    def open_kg() -> _KG:
+        raise FileNotFoundError("no store configured")
+
+    server = make_server(open_kg, name="mkg", kind="test")
+    result = _call(server, "stats")
+    assert result.isError
+    assert "no store configured" in _text(result)
 
 
 # ---------------------------------------------------------------------------
