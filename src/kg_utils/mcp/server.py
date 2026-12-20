@@ -27,7 +27,7 @@ every canonical parameter (:meth:`KGServer.canonical`).
 What lives here and what does not. Everything about the *graph* stays in the
 module's own methods: argument bounds (:mod:`kg_utils.validation`), lazy model
 loading, ``close()``. This file holds only what is about the *wire*: tool
-registration, the lifespan that opens and closes the KG, the generated
+registration, the session that opens and closes the KG, the generated
 instructions, the manifest, and the transport. If a line here would also make
 sense in a CLI command, it belongs in the KG instead.
 
@@ -215,7 +215,7 @@ class KGServer(FastMCP):
     :param kind: KG kind (``code``, ``doc``), reported in the manifest.
     :param version: The serving package's version, reported to clients.
     :param preamble: Hand-written text placed before the generated tool list.
-    :param lifespan: Opens the KG on start and closes it on shutdown.
+    :param lifespan: Yields what a session shares and closes it on shutdown.
     """
 
     def __init__(
@@ -383,18 +383,59 @@ def _lowlevel(server: FastMCP) -> LowLevelServer:
     return server._mcp_server  # noqa: SLF001
 
 
+class _Session:
+    """One session's KG, opened by the first tool call that asks for it.
+
+    A failed open is not kept: the next call tries again, so a graph built
+    while the session runs answers without a restart.
+    """
+
+    def __init__(self, open_kg: Callable[[], ServableKG], name: str) -> None:
+        self._open_kg = open_kg
+        self._name = name
+        self._kg: ServableKG | None = None
+
+    def kg(self) -> ServableKG:
+        """Return the session's KG, opening it on first use.
+
+        :return: The object the server's ``open_kg`` factory returned.
+        :raises RuntimeError: If the KG's ``db_path`` names a file that does
+            not exist; the KG opened to find that out is closed.
+        """
+        if self._kg is None:
+            kg = self._open_kg()
+            db_path = getattr(kg, "db_path", None)
+            if isinstance(db_path, (str, Path)) and not Path(db_path).exists():
+                kg.close()
+                raise RuntimeError(
+                    f"{self._name}: no graph at {db_path}. Build it before serving it, "
+                    f"or point --repo/--db at the built one."
+                )
+            print(_session_banner(self._name, kg), file=sys.stderr, flush=True)
+            self._kg = kg
+        return self._kg
+
+    def close(self) -> None:
+        """Close the KG if a call opened it."""
+        if self._kg is not None:
+            self._kg.close()
+
+
 def kg_from(ctx: Context) -> Any:
-    """Return the KG the current session opened.
+    """Return the session's KG, opening it on the session's first call.
 
     For domain tools added with ``@server.tool()``: declare a ``ctx: Context``
     parameter (FastMCP injects it and keeps it out of the tool's schema) and
     call this to reach the KG. The return type is ``Any`` so a domain tool can
     call its module's own methods without a cast.
 
+    A KG whose graph file does not exist raises here, which the client sees
+    as that call's tool error; see :func:`make_server`.
+
     :param ctx: The injected request context.
     :return: The object the server's ``open_kg`` factory returned.
     """
-    return ctx.request_context.lifespan_context
+    return ctx.request_context.lifespan_context.kg()
 
 
 def describe_tools(server: KGServer) -> str:
@@ -451,14 +492,17 @@ def make_server(
 ) -> KGServer:
     """Build a server for one KG, with the canonical tools registered.
 
-    *open_kg* is called once per session, when the session starts, and the
-    KG it returns is closed when the session ends. Building the server never
-    calls it, so a module can build a server just to print its manifest.
+    *open_kg* is called once per session, by the first tool call that needs
+    the KG, and the KG it returns is closed when the session ends. Building
+    the server never calls it, so a module can build a server just to print
+    its manifest, and a session starts in a project with no graph: a plugin
+    installs the server everywhere, built or not.
 
-    A KG whose ``db_path`` attribute names a file that does not exist is
-    refused at session start rather than served: opening it would create an
-    empty graph and answer every query with nothing, which is what an unbuilt
-    vault did on 2026-09-22.
+    A KG whose ``db_path`` attribute names a file that does not exist is not
+    served: opening it would create an empty graph and answer every query
+    with nothing, which is what an unbuilt vault did on 2026-09-22. Each call
+    gets a tool error naming the missing file instead, until the graph is
+    built; the next call after that opens it.
 
     :param open_kg: Zero-argument factory returning the KG to serve. With the
         default ``query`` and ``pack`` it must be a :class:`SearchableKG`; a
@@ -474,20 +518,12 @@ def make_server(
     """
 
     @asynccontextmanager
-    async def lifespan(_server: FastMCP) -> AsyncIterator[ServableKG]:
-        kg = open_kg()
-        db_path = getattr(kg, "db_path", None)
-        if isinstance(db_path, (str, Path)) and not Path(db_path).exists():
-            kg.close()
-            raise RuntimeError(
-                f"{name}: no graph at {db_path}. Build it before serving it, "
-                f"or point --repo/--db at the built one."
-            )
-        print(_session_banner(name, kg), file=sys.stderr, flush=True)
+    async def lifespan(_server: FastMCP) -> AsyncIterator[_Session]:
+        session = _Session(open_kg, name)
         try:
-            yield kg
+            yield session
         finally:
-            kg.close()
+            session.close()
 
     server = KGServer(name, kind=kind, version=version, preamble=instructions, lifespan=lifespan)
     _register_canonical(server, with_neighbors=neighbors)
