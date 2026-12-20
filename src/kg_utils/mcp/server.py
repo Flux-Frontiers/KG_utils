@@ -231,11 +231,30 @@ class KGServer(FastMCP):
         self.kind = kind
         self.version = version
         self._preamble = (preamble or "").strip()
+        self.open_kg: Callable[[], ServableKG] | None = None
+        self._default_store: tuple[Callable[[], ServableKG], str] | None = None
         super().__init__(name, lifespan=lifespan)
         low = _lowlevel(self)
         if version:
             low.version = version
         self._refresh_instructions()
+
+    def set_default_store(self, open_kg: Callable[[], ServableKG], *, source: str) -> None:
+        """Name the store that answers where the server's own KG cannot be opened.
+
+        For a KG that does not live in the project: a vault, a dataset, a
+        journal. A plugin starts the server on whatever project is open, and
+        that project rarely holds such a store. With a default set, a session
+        tries the server's own KG first and opens this one only if that fails,
+        so a project that has its own built graph is always served from it.
+
+        Only a server built by :func:`make_server` uses it.
+
+        :param open_kg: Zero-argument factory returning the default KG.
+        :param source: Where the default came from, for the log and for the
+            error when neither store opens (``$VAULTKG_REPO``).
+        """
+        self._default_store = (open_kg, source)
 
     def add_tool(self, fn: Any, *args: Any, **kwargs: Any) -> None:  # type: ignore[override]
         """Register a tool, then regenerate the instructions.
@@ -390,26 +409,58 @@ class _Session:
     while the session runs answers without a restart.
     """
 
-    def __init__(self, open_kg: Callable[[], ServableKG], name: str) -> None:
+    def __init__(
+        self,
+        open_kg: Callable[[], ServableKG],
+        name: str,
+        default: tuple[Callable[[], ServableKG], str] | None = None,
+    ) -> None:
         self._open_kg = open_kg
         self._name = name
+        self._default = default
         self._kg: ServableKG | None = None
+
+    def _open(self, open_kg: Callable[[], ServableKG]) -> ServableKG:
+        """Open a KG, refusing one whose graph file does not exist."""
+        kg = open_kg()
+        db_path = getattr(kg, "db_path", None)
+        if isinstance(db_path, (str, Path)) and not Path(db_path).exists():
+            kg.close()
+            raise RuntimeError(
+                f"{self._name}: no graph at {db_path}. Build it before serving it, "
+                f"or point --repo/--db at the built one."
+            )
+        return kg
 
     def kg(self) -> ServableKG:
         """Return the session's KG, opening it on first use.
 
-        :return: The object the server's ``open_kg`` factory returned.
+        The server's own KG is tried first. If it cannot be opened and the
+        server has a default store, that one is opened instead.
+
+        :return: The object the ``open_kg`` factory returned.
         :raises RuntimeError: If the KG's ``db_path`` names a file that does
-            not exist; the KG opened to find that out is closed.
+            not exist; the KG opened to find that out is closed. With a
+            default store, if neither opens; the message gives both reasons.
         """
         if self._kg is None:
-            kg = self._open_kg()
-            db_path = getattr(kg, "db_path", None)
-            if isinstance(db_path, (str, Path)) and not Path(db_path).exists():
-                kg.close()
-                raise RuntimeError(
-                    f"{self._name}: no graph at {db_path}. Build it before serving it, "
-                    f"or point --repo/--db at the built one."
+            try:
+                kg = self._open(self._open_kg)
+            except Exception as own:
+                if self._default is None:
+                    raise
+                open_default, source = self._default
+                try:
+                    kg = self._open(open_default)
+                except Exception as default:
+                    raise RuntimeError(
+                        f"{own} The default store ({source}) did not open either: {default}"
+                    ) from default
+                print(
+                    f"{self._name}: nothing to serve in the project; "
+                    f"answering from the default store ({source})",
+                    file=sys.stderr,
+                    flush=True,
                 )
             print(_session_banner(self._name, kg), file=sys.stderr, flush=True)
             self._kg = kg
@@ -519,13 +570,14 @@ def make_server(
 
     @asynccontextmanager
     async def lifespan(_server: FastMCP) -> AsyncIterator[_Session]:
-        session = _Session(open_kg, name)
+        session = _Session(open_kg, name, server._default_store)  # noqa: SLF001
         try:
             yield session
         finally:
             session.close()
 
     server = KGServer(name, kind=kind, version=version, preamble=instructions, lifespan=lifespan)
+    server.open_kg = open_kg
     _register_canonical(server, with_neighbors=neighbors)
     return server
 
