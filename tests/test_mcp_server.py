@@ -619,6 +619,109 @@ def test_command_offers_no_sse(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
+# A default store, for a KG that does not live in the project
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def elsewhere(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A built store outside the project: the one a default points at."""
+    root = tmp_path_factory.mktemp("elsewhere")
+    kg = _KG(root)
+    kg.build_graph(wipe=True)
+    kg.close()
+    return root
+
+
+def _serving(capsys: pytest.CaptureFixture[str]) -> str:
+    """The repo line of the session banner: which store answered."""
+    return next(ln for ln in capsys.readouterr().err.splitlines() if ln.startswith("  repo"))
+
+
+def test_a_built_project_answers_and_the_default_is_left_alone(
+    built: Path, elsewhere: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    server = make_server(lambda: _KG(built), name="mkg", kind="test")
+    server.set_default_store(lambda: _KG(elsewhere), source="$MKG_REPO")
+    assert not _call(server, "stats").isError
+    assert str(built.resolve()) in _serving(capsys)
+
+
+def test_a_project_with_no_graph_is_answered_from_the_default_store(
+    tmp_path: Path, elsewhere: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    server = make_server(lambda: _KG(tmp_path), name="mkg", kind="test")
+    server.set_default_store(lambda: _KG(elsewhere), source="$MKG_REPO")
+    assert not _call(server, "stats").isError
+    err = capsys.readouterr().err
+    assert "$MKG_REPO" in err, "the log says the default store is answering"
+    assert f"  repo    : {elsewhere.resolve()}" in err.splitlines()
+    assert not (tmp_path / ".mkg").exists(), "nothing is created in the project"
+
+
+def test_when_neither_store_is_built_the_error_names_both(tmp_path: Path) -> None:
+    project, default = tmp_path / "project", tmp_path / "default"
+    server = make_server(lambda: _KG(project), name="mkg", kind="test")
+    server.set_default_store(lambda: _KG(default), source="$MKG_REPO")
+    result = _call(server, "stats")
+    assert result.isError
+    text = _text(result)
+    assert str(project / ".mkg" / "graph.sqlite") in text
+    assert str(default / ".mkg" / "graph.sqlite") in text
+    assert "$MKG_REPO" in text
+
+
+def _serve_from_command(
+    monkeypatch: pytest.MonkeyPatch, args: list[str], env: dict[str, str]
+) -> KGServer:
+    """Run the standard command up to the transport and return its server."""
+    import kg_utils.mcp.server as server_mod  # noqa: PLC0415
+
+    served: list[KGServer] = []
+    monkeypatch.setattr(server_mod, "run", lambda server, *_a, **_k: served.append(server))
+
+    def build(repo: Path, db: Path | None, vectors: Path | None, model: str | None) -> KGServer:
+        return make_server(lambda: _KG(repo, db_path=db), name="mkg", kind="test")
+
+    monkeypatch.delenv("MKG_REPO", raising=False)
+    result = CliRunner().invoke(_cli(build), ["mcp", *args], env=env)
+    assert result.exit_code == 0, result.output
+    return served[0]
+
+
+def test_the_command_reads_the_default_store_from_the_environment(
+    tmp_path: Path, elsewhere: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``$<SERVER>_REPO`` names the store to serve where the project has none."""
+    server = _serve_from_command(
+        monkeypatch, ["--repo", str(tmp_path)], {"MKG_REPO": str(elsewhere)}
+    )
+    assert not _call(server, "stats").isError
+    assert not (tmp_path / ".mkg").exists()
+
+
+def test_without_the_variable_a_project_with_no_graph_is_still_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = _serve_from_command(monkeypatch, ["--repo", str(tmp_path)], {})
+    assert _call(server, "stats").isError
+
+
+def test_an_explicit_db_is_served_or_refused_never_replaced(
+    tmp_path: Path, elsewhere: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A caller who named the graph file meant that file."""
+    server = _serve_from_command(
+        monkeypatch,
+        ["--repo", str(tmp_path), "--db", "nope.sqlite"],
+        {"MKG_REPO": str(elsewhere)},
+    )
+    result = _call(server, "stats")
+    assert result.isError
+    assert str(tmp_path.resolve() / "nope.sqlite") in _text(result)
+
+
+# ---------------------------------------------------------------------------
 # A real stdio subprocess, with tools that write to stdout
 # ---------------------------------------------------------------------------
 

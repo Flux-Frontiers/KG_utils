@@ -31,6 +31,8 @@ License: Elastic 2.0
 from __future__ import annotations
 
 import json
+import os
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -42,7 +44,7 @@ from kg_utils.mcp._names import TRANSPORTS
 if TYPE_CHECKING:
     from kg_utils.mcp.server import KGServer
 
-__all__ = ["BuildServer", "add_mcp_command"]
+__all__ = ["BuildServer", "add_mcp_command", "default_store_variable"]
 
 #: ``(repo, db, vectors, model) -> server``. Each of ``db``, ``vectors`` and
 #: ``model`` is ``None`` when its flag was not given, meaning "the module's
@@ -57,6 +59,18 @@ def _distribution(build_server: BuildServer) -> str | None:
     top = getattr(build_server, "__module__", "").split(".")[0]
     dists = packages_distributions().get(top, [])
     return dists[0] if len(dists) == 1 else None
+
+
+def default_store_variable(server_name: str) -> str:
+    """The environment variable naming a server's default store.
+
+    ``$VAULTKG_REPO`` for the ``vaultkg`` server: the server name in upper
+    case, anything that is not a letter or digit as ``_``, then ``_REPO``.
+
+    :param server_name: The server's name, the tool binary's name.
+    :return: The variable's name.
+    """
+    return re.sub(r"[^A-Z0-9]", "_", server_name.upper()) + "_REPO"
 
 
 def add_mcp_command(
@@ -83,6 +97,12 @@ def add_mcp_command(
             return server
 
         add_mcp_command(cli, build_server)
+
+    A KG that does not live in the project (a vault, a dataset) can be given
+    a default store: when ``$<SERVER>_REPO`` is set (:func:`default_store_variable`)
+    and the project under ``--repo`` has nothing to serve, the server answers
+    from that root instead. The project's own built graph always wins, and
+    ``--db`` or ``--vectors`` turn the default off.
 
     :param cli: The module's top-level click group.
     :param build_server: Builds the server from the command's path options.
@@ -178,6 +198,14 @@ def add_mcp_command(
             for path in write_plugin(server, plugin_dir, package=dist, skill=skill):
                 click.echo(path)
             return
+        # A caller who named --db or --vectors meant those files.
+        variable = default_store_variable(server.name)
+        if (default := os.environ.get(variable)) and db is None and vectors is None:
+            default_root = Path(default).expanduser().resolve()
+            if default_root != root:
+                fallback = build_server(default_root, None, None, model)
+                if fallback.open_kg is not None:
+                    server.set_default_store(fallback.open_kg, source=f"${variable}")
         run(server, transport, host=host, port=port)
 
     return mcp_command
