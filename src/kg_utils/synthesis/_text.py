@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import date
 
 from kg_utils.synthesis._config import TextBackend, TextConfig
 
@@ -87,6 +88,22 @@ IMAGE_REWRITE_TECHNICAL_SYSTEM = (
 # ---------------------------------------------------------------------------
 # Synthesizer
 # ---------------------------------------------------------------------------
+
+
+def _passage_date(timestamp: object) -> str:
+    """The date to show the model for a dated passage, such as a diary entry.
+
+    :param timestamp: The hit's ``timestamp``: ISO text, or ``None``.
+    :returns: ``23 April 1661`` for an ISO timestamp, the value unchanged if it
+        is not ISO, and ``""`` for a passage with no timestamp.
+    """
+    if not timestamp:
+        return ""
+    try:
+        day = date.fromisoformat(str(timestamp)[:10])
+    except ValueError:
+        return str(timestamp)
+    return f"{day.day} {day:%B} {day.year}"
 
 
 class TextSynthesizer:
@@ -243,8 +260,9 @@ class TextSynthesizer:
     ) -> str | None:
         """Synthesize a grounded answer from corpus retrieval snippets.
 
-        Formats snippet metadata (genre · author · title) as a structured context
-        block, then calls the configured LLM to answer *only* from those passages.
+        Formats snippet metadata (genre · author · title, and the date of a
+        passage that has a ``timestamp``) as a structured context block, then
+        calls the configured LLM to answer *only* from those passages.
 
         :param query: Natural-language question.
         :param snippets: Hit dicts from KGRAG — must contain a ``content`` key.
@@ -263,7 +281,9 @@ class TextSynthesizer:
             genre = s.get("genre", s.get("kg_kind", ""))
             author = s.get("author") or ""
             title = s.get("title") or s.get("name") or ""
-            header = " · ".join(x for x in [genre, author, title] if x)
+            header = " · ".join(
+                x for x in [genre, author, title, _passage_date(s.get("timestamp"))] if x
+            )
             ctx_parts.append(f"[{header}]\n{s['content'].strip()}")
 
         ctx = "\n\n".join(ctx_parts)
