@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`synthesize_rag` tells the model each passage's date.** A hit with a
+  `timestamp`, such as a diary entry, now has its date in the passage label
+  ("23 April 1661"). The label held only genre, author and title, so the model
+  answered questions about dated passages without seeing any date. Undated
+  passages are labeled as before.
+
 ## [0.39.0] - 2026-12-20
 
 ### Added

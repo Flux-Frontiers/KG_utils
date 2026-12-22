@@ -654,3 +654,34 @@ def test_list_models_openai_keeps_only_chat_models() -> None:
         synth = _make_synth(TextBackend.OPENAI, api_key="k")
         models = synth.list_models()
     assert models == ["gpt-4o", "gpt-5-mini", "gpt-6-sol", "o3", "chat-latest"]
+
+
+# ---------------------------------------------------------------------------
+# synthesize_rag — a dated passage carries its date
+# ---------------------------------------------------------------------------
+
+
+def _rag_context(snippets: list[dict]) -> str:
+    with patch("openai.OpenAI") as mock_cls:
+        mock_client = mock_cls.return_value
+        mock_client.chat.completions.create.return_value = _completion("answer")
+        _make_synth().synthesize_rag("question", snippets)
+    return mock_client.chat.completions.create.call_args.kwargs["messages"][1]["content"]
+
+
+def test_synthesize_rag_labels_a_dated_passage_with_its_date() -> None:
+    hit = {"content": "Up, and to the Abbey.", "name": "chunk:0002"}
+    ctx = _rag_context([{**hit, "timestamp": "1661-04-23T00:00"}])
+    assert "23 April 1661" in ctx
+    assert "T00:00" not in ctx
+
+
+def test_synthesize_rag_keeps_a_timestamp_it_cannot_read() -> None:
+    ctx = _rag_context([{"content": "text", "timestamp": "spring 1661"}])
+    assert "spring 1661" in ctx
+
+
+def test_synthesize_rag_undated_passage_label_is_unchanged() -> None:
+    hit = {"content": "text", "genre": "fiction", "author": "Melville", "title": "Moby-Dick"}
+    for undated in (hit, {**hit, "timestamp": None}):
+        assert "[fiction · Melville · Moby-Dick]\ntext" in _rag_context([undated])
