@@ -1,19 +1,14 @@
-# Release Notes -- v0.39.0
+# Release Notes — v0.39.1
 
-> Released: 2026-12-20
+> Released: 2026-12-22
 
-### Added
+### Fixed
 
-- **A default store for a KG that does not live in the project.** When
-  `$<SERVER>_REPO` is set (`$VAULTKG_REPO` for the `vaultkg` server) and the
-  project under `--repo` has nothing to serve, `<tool> mcp` answers from that
-  root instead. A plugin starts a module's server on whatever project is
-  open, and a vault, a dataset or a journal is rarely in it. The project's
-  own built graph always wins, `--db` or `--vectors` turn the default off,
-  and when neither store opens the error gives both reasons. The log names
-  the store that answers. `KGServer.set_default_store()` is the same thing
-  for a module that builds its server by hand, and
-  `kg_utils.mcp.cli.default_store_variable()` gives the variable's name.
+- **`synthesize_rag` tells the model each passage's date.** A hit with a
+  `timestamp`, such as a diary entry, now has its date in the passage label
+  ("23 April 1661"). The label held only genre, author and title, so the model
+  answered questions about dated passages without seeing any date. Undated
+  passages are labeled as before.
 
 ---
 
