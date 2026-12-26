@@ -1,14 +1,15 @@
-# Release Notes — v0.39.1
+# Release Notes -- v0.40.0
 
-> Released: 2026-12-22
+> Released: 2026-12-26
 
-### Fixed
+### Added
 
-- **`synthesize_rag` tells the model each passage's date.** A hit with a
-  `timestamp`, such as a diary entry, now has its date in the passage label
-  ("23 April 1661"). The label held only genre, author and title, so the model
-  answered questions about dated passages without seeing any date. Undated
-  passages are labeled as before.
+- **Generate Codex and Claude Code plugins together.** The existing
+  `--write-plugin` command writes the Codex manifest and MCP configuration
+  alongside the Claude files, using the same package metadata, global-tool
+  launcher and generated tool reference. Codex forwards the default-store
+  variable, `KG_EMBED_DEVICE` and `KGRAG_MODEL_DIR`; modules can explicitly
+  add domain variables through `env_vars`. No changes to existing MCP tool names or schemas.
 
 ---
 

@@ -21,7 +21,7 @@ one is taken relative to ``--repo``, so a config that names
 ``--repo /abs/repo --db .mykg/graph.sqlite`` works from any directory.
 ``--model`` defaults to the module's own model. ``--manifest`` prints the
 server's tool list as JSON and exits without opening the graph.
-``--write-plugin DIR`` writes the module's Claude Code plugin files there
+``--write-plugin DIR`` writes the module's Claude Code and Codex plugin files there
 (:mod:`kg_utils.mcp.plugin`) and exits, also without opening the graph.
 
 Author: Eric G. Suchanek, PhD
@@ -80,6 +80,7 @@ def add_mcp_command(
     name: str = "mcp",
     package: str | None = None,
     skill: str | None = None,
+    env_vars: tuple[str, ...] = (),
 ) -> click.Command:
     """Add the standard ``mcp`` subcommand to a module's click group.
 
@@ -111,6 +112,9 @@ def add_mcp_command(
         installed distribution that provides *build_server*'s package.
     :param skill: Skill folder for ``--write-plugin``'s tool reference.
         Default: the server's name.
+    :param env_vars: Additional environment variable names forwarded by the
+        generated Codex plugin. The server's default-store name and the
+        embedder's variables are included.
     :return: The registered command.
     """
 
@@ -161,7 +165,7 @@ def add_mcp_command(
         "plugin_dir",
         type=click.Path(file_okay=False, path_type=Path),
         default=None,
-        help="Write the Claude Code plugin's generated files to DIR and exit.",
+        help="Write the Claude Code and Codex plugin's generated files to DIR and exit.",
     )
     def mcp_command(
         repo: Path,
@@ -195,7 +199,9 @@ def add_mcp_command(
                     "cannot tell which package provides this server; "
                     "pass package= to add_mcp_command"
                 )
-            for path in write_plugin(server, plugin_dir, package=dist, skill=skill):
+            for path in write_plugin(
+                server, plugin_dir, package=dist, skill=skill, env_vars=env_vars
+            ):
                 click.echo(path)
             return
         # A caller who named --db or --vectors meant those files.

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-26
+
+### Added
+
+- **Generate Codex and Claude Code plugins together.** The existing
+  `--write-plugin` command writes the Codex manifest and MCP configuration
+  alongside the Claude files, using the same package metadata, global-tool
+  launcher and generated tool reference. Codex forwards the default-store
+  variable, `KG_EMBED_DEVICE` and `KGRAG_MODEL_DIR`; modules can explicitly
+  add domain variables through `env_vars`. No changes to existing MCP tool names or schemas.
+
 ## [0.39.1] - 2026-12-22
 
 ### Fixed
