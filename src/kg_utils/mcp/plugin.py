@@ -1,8 +1,8 @@
 """kg_utils/mcp/plugin.py
 
-Generate a module's Claude Code plugin from its live MCP server.
+Generate a module's Claude Code and Codex plugin from its live MCP server.
 
-A fleet KG module ships its skills and its MCP server as one Claude Code plugin
+A fleet KG module ships its skills and its MCP server as one plugin
 in ``plugin/`` of its own repo, listed by ``git-subdir`` in the
 ``flux-frontiers`` marketplace at the KGRAG root (kgrag_priv
 docs/FLEET_STANDARDS.md, "Claude Code plugins"). Everything in that directory
@@ -14,6 +14,8 @@ serves:
 
     plugin/
       .claude-plugin/plugin.json          name, version, description, links
+      .codex-mcp.json                     runs the same wrapper in the project
+      .codex-plugin/plugin.json           same metadata with skill and MCP paths
       .mcp.json                           runs bin/<server>-mcp --repo <project>
       bin/<server>-mcp                    finds the global tool, refuses a venv copy
       skills/<skill>/references/tools.md  every tool, its description and parameters
@@ -34,10 +36,16 @@ from importlib.metadata import metadata
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from kg_utils.mcp.cli import default_store_variable
+
 if TYPE_CHECKING:
     from kg_utils.mcp.server import KGServer
 
 __all__ = ["render_plugin", "write_plugin"]
+
+#: Variables kg_utils itself reads in every server: the embedding device and the
+#: model cache. Codex passes a server only the variables its config names.
+SHARED_ENV_VARS = ("KG_EMBED_DEVICE", "KGRAG_MODEL_DIR")
 
 #: Mode of the generated wrapper; the plugin cache keeps it.
 WRAPPER_MODE = 0o755
@@ -84,7 +92,7 @@ def _project_urls(meta: Any) -> dict[str, str]:
     return urls
 
 
-def _plugin_json(server: KGServer, package: str) -> str:
+def _plugin_metadata(server: KGServer, package: str) -> dict[str, Any]:
     meta = metadata(package)
     urls = _project_urls(meta)
     manifest: dict[str, Any] = {
@@ -101,7 +109,7 @@ def _plugin_json(server: KGServer, package: str) -> str:
         manifest["license"] = license_
     if keywords := meta.get("Keywords"):
         manifest["keywords"] = [k.strip() for k in keywords.split(",") if k.strip()]
-    return json.dumps(manifest, indent=2) + "\n"
+    return manifest
 
 
 def _mcp_json(server: KGServer) -> str:
@@ -110,6 +118,23 @@ def _mcp_json(server: KGServer) -> str:
             server.name: {
                 "command": f"${{CLAUDE_PLUGIN_ROOT}}/bin/{server.name}-mcp",
                 "args": ["--repo", "${CLAUDE_PROJECT_DIR}"],
+            }
+        }
+    }
+    return json.dumps(config, indent=2) + "\n"
+
+
+def _codex_mcp_json(server: KGServer, wrapper: str, env_vars: tuple[str, ...]) -> str:
+    # A relative executable in a plugin starts in the plugin cache. The inline
+    # wrapper runs in the thread's project directory and retains its global-tool
+    # checks. Codex requires an explicit allowlist of forwarded environment names.
+    names = (default_store_variable(server.name), *SHARED_ENV_VARS, *env_vars)
+    config = {
+        "mcpServers": {
+            server.name: {
+                "command": "bash",
+                "args": ["-c", wrapper, f"{server.name}-mcp", "--repo", "."],
+                "env_vars": list(dict.fromkeys(names)),
             }
         }
     }
@@ -141,9 +166,8 @@ def _tools_md(server: KGServer) -> str:
         f"({m['name']} {m['version']}); do not edit.",
         "",
         f"Canonical tools, the same on every fleet KG server: "
-        f"{', '.join(f'`{n}`' for n in m['canonical'])}. Under the plugin an agent "
-        f"sees each as `mcp__plugin_{m['name']}_{m['name']}__<tool>`; name a tool "
-        f'in prose as "`query` on the `{m["name"]}` server".',
+        f"{', '.join(f'`{n}`' for n in m['canonical'])}. The client assigns tool names; "
+        f'refer to a tool in prose as "`query` on the `{m["name"]}` server".',
     ]
     for tool in m["tools"]:
         description = inspect.cleandoc(tool["description"]) or "(no description)"
@@ -154,8 +178,14 @@ def _tools_md(server: KGServer) -> str:
     return "\n".join(out) + "\n"
 
 
-def render_plugin(server: KGServer, *, package: str, skill: str | None = None) -> dict[str, str]:
-    """Return the generated files of a module's Claude Code plugin.
+def render_plugin(
+    server: KGServer,
+    *,
+    package: str,
+    skill: str | None = None,
+    env_vars: tuple[str, ...] = (),
+) -> dict[str, str]:
+    """Return the generated files of a module's Claude Code and Codex plugin.
 
     Never opens the KG: the server's manifest and the installed package's
     metadata are all it reads.
@@ -167,6 +197,9 @@ def render_plugin(server: KGServer, *, package: str, skill: str | None = None) -
         ``uv tool install`` line.
     :param skill: Folder under ``skills/`` that receives ``references/tools.md``.
         Defaults to the server's name.
+    :param env_vars: Additional environment variable names to forward in Codex.
+        The server's default-store name and :data:`SHARED_ENV_VARS` are
+        always forwarded.
     :return: Path relative to the plugin root -> file text.
     :raises ValueError: If the server has no version; a plugin without one
         never updates.
@@ -174,18 +207,28 @@ def render_plugin(server: KGServer, *, package: str, skill: str | None = None) -
     if not server.version:
         raise ValueError(f"server {server.name!r} has no version; pass version= to make_server")
     name = server.name
+    manifest = _plugin_metadata(server, package)
+    codex_manifest = {**manifest, "skills": "./skills/", "mcpServers": "./.codex-mcp.json"}
+    wrapper = _WRAPPER.format(name=name, package=package)
     return {
-        ".claude-plugin/plugin.json": _plugin_json(server, package),
+        ".claude-plugin/plugin.json": json.dumps(manifest, indent=2) + "\n",
+        ".codex-mcp.json": _codex_mcp_json(server, wrapper, env_vars),
+        ".codex-plugin/plugin.json": json.dumps(codex_manifest, indent=2) + "\n",
         ".mcp.json": _mcp_json(server),
-        f"bin/{name}-mcp": _WRAPPER.format(name=name, package=package),
+        f"bin/{name}-mcp": wrapper,
         f"skills/{skill or name}/references/tools.md": _tools_md(server),
     }
 
 
 def write_plugin(
-    server: KGServer, out_dir: Path, *, package: str, skill: str | None = None
+    server: KGServer,
+    out_dir: Path,
+    *,
+    package: str,
+    skill: str | None = None,
+    env_vars: tuple[str, ...] = (),
 ) -> list[Path]:
-    """Write the generated files of a module's Claude Code plugin.
+    """Write the generated files of a module's Claude Code and Codex plugin.
 
     Overwrites only the files :func:`render_plugin` returns; hand-written
     skills and references under ``out_dir`` are left alone. The wrapper is
@@ -195,10 +238,11 @@ def write_plugin(
     :param out_dir: The plugin root, normally ``plugin/`` in the module's repo.
     :param package: The distribution name users install; see :func:`render_plugin`.
     :param skill: Folder under ``skills/`` that receives ``references/tools.md``.
+    :param env_vars: Additional Codex environment variable names; see :func:`render_plugin`.
     :return: The paths written, in a stable order.
     """
     written = []
-    for rel, text in render_plugin(server, package=package, skill=skill).items():
+    for rel, text in render_plugin(server, package=package, skill=skill, env_vars=env_vars).items():
         path = out_dir / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
