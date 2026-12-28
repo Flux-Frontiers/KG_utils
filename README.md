@@ -457,7 +457,9 @@ delta = mgr.diff_snapshots(snaps[-1]["key"], snaps[0]["key"])
 
 | Class | Description |
 |---|---|
-| `GraphStore` | SQLite persistence: `write()`, `expand()`, `query_nodes()`, `resolve_symbols()`, `callers_of()`, `stats()`. `record_sources()` stores a sha256 per source file and `source_hashes()` reads them back (`None` when none are recorded); every `write()` and `clear()` drops them |
+| `GraphStore` | SQLite persistence: `write()`, `expand()`, `query_nodes()`, `resolve_symbols()`, `callers_of()`, `stats()`. `record_sources()` stores a sha256 per source file and `source_hashes()` reads them back (`None` when none are recorded); every `write()` and `clear()` drops them. Only writing creates the file |
+| `graph_is_built()` | Whether a `graph.sqlite` holds at least one node; also `GraphStore.is_built()` and `KGModule.is_built()`. Use it instead of `db_path.exists()`, which accepts an empty store. Creates nothing |
+| `GraphStoreNotFoundError` | Raised by every read of a store that does not exist; a `FileNotFoundError` |
 
 ### `kg_utils.semantic`
 
@@ -479,7 +481,7 @@ delta = mgr.diff_snapshots(snaps[-1]["key"], snaps[0]["key"])
 | Class | Description |
 |---|---|
 | `Snapshot` | Temporal snapshot keyed by a supplied release tag or timestamp, with metrics, deltas, and tree-hash provenance |
-| `SnapshotManager` | Capture, persist, load, list, diff, and prune snapshots |
+| `SnapshotManager` | Capture, persist, load, list, diff, and prune snapshots. `save_snapshot()` returns `None` and writes nothing when the version, subject and metrics match the latest snapshot; `force=True` saves anyway |
 | `SnapshotManifest` | Fast-lookup index with format versioning |
 
 ### `kg_utils.synthesis`
@@ -751,7 +753,8 @@ KG_utils/
 │       │   └── cli.py        # add_mcp_command: the standard `<tool> mcp`
 │       ├── retrieval/        # Serialize + enrich KG hits (hit_to_dict, attach_content_by_sqlite)
 │       │   ├── __init__.py
-│       │   └── hits.py
+│       │   ├── hits.py
+│       │   └── diary_plan.py # Question -> dated diary search: plan, weave, pick
 │       ├── worker/           # RunPod /runsync client (WorkerClient, decode/handle helpers)
 │       │   ├── __init__.py
 │       │   ├── client.py

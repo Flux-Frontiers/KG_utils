@@ -421,7 +421,7 @@ class _Session:
         self._kg: ServableKG | None = None
 
     def _open(self, open_kg: Callable[[], ServableKG]) -> ServableKG:
-        """Open a KG, refusing one whose graph file does not exist."""
+        """Open a KG, refusing one whose graph is missing or empty."""
         kg = open_kg()
         db_path = getattr(kg, "db_path", None)
         if isinstance(db_path, (str, Path)) and not Path(db_path).exists():
@@ -429,6 +429,14 @@ class _Session:
             raise RuntimeError(
                 f"{self._name}: no graph at {db_path}. Build it before serving it, "
                 f"or point --repo/--db at the built one."
+            )
+        # Optional: a KG that is not a KGModule may not have the check.
+        is_built = getattr(kg, "is_built", None)
+        if callable(is_built) and not is_built():
+            kg.close()
+            raise RuntimeError(
+                f"{self._name}: the graph at {db_path} is empty. Build it before serving "
+                f"it, or point --repo/--db at the built one."
             )
         return kg
 
@@ -440,8 +448,9 @@ class _Session:
 
         :return: The object the ``open_kg`` factory returned.
         :raises RuntimeError: If the KG's ``db_path`` names a file that does
-            not exist; the KG opened to find that out is closed. With a
-            default store, if neither opens; the message gives both reasons.
+            not exist, or its graph is empty; the KG opened to find that out
+            is closed. With a default store, if neither opens; the message
+            gives both reasons.
         """
         if self._kg is None:
             try:

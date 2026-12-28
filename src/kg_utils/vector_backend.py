@@ -176,6 +176,12 @@ class SqliteVecBackend:
         return conn
 
     def open(self, *, wipe: bool = False) -> None:
+        """Open the store, creating it if needed.
+
+        :param wipe: Drop every stored vector first, and give the space back to
+            the filesystem.
+        """
+        self.close()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = self._connect()
         if wipe:
@@ -184,6 +190,7 @@ class SqliteVecBackend:
             # sync() state describes the vectors just dropped.
             conn.execute(f"DROP TABLE IF EXISTS {SYNC_HASH_TABLE}")
             conn.execute(f"DROP TABLE IF EXISTS {SYNC_INFO_TABLE}")
+            self._release_free_pages(conn)
         existed = bool(
             conn.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='vec_meta'"
@@ -200,6 +207,29 @@ class SqliteVecBackend:
         # A freshly created (or wiped) store has no rows to replace — skip the
         # per-batch dedup delete during the build.
         self._fresh = wipe or not existed
+
+    def _release_free_pages(self, conn: Any) -> None:
+        """Shrink the file after a wipe.
+
+        SQLite keeps the pages of a dropped table inside the file, so a store
+        rebuilt smaller would stay at its old size for good. ``VACUUM``
+        renumbers ``vec_meta`` rowids, which ``vec_nodes`` is aligned to, so
+        this is safe only here, where both tables have just been dropped.
+
+        :param conn: The open connection, with no transaction in progress.
+        """
+        import sqlite3  # pylint: disable=import-outside-toplevel
+
+        if not conn.execute("PRAGMA freelist_count").fetchone()[0]:
+            return
+        conn.commit()
+        try:
+            conn.execute("VACUUM")
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+        except sqlite3.OperationalError as exc:
+            # Another connection holds the store, or the disk is full. The
+            # wipe itself succeeded; only the space is not returned.
+            _LOG.warning("%s was wiped but not shrunk: %s", self.db_path, exc)
 
     def _c(self) -> Any:
         """Return the lazy read connection, refusing to invent a missing store.

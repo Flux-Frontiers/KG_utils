@@ -9,7 +9,13 @@ from pathlib import Path
 import pytest
 
 from kg_utils.specs import EdgeSpec, NodeSpec
-from kg_utils.store import GraphStore, ProvMeta, _module_to_dotted_variants
+from kg_utils.store import (
+    GraphStore,
+    GraphStoreNotFoundError,
+    ProvMeta,
+    _module_to_dotted_variants,
+    graph_is_built,
+)
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -169,6 +175,7 @@ def test_upsert_edge_with_metadata(store: GraphStore) -> None:
 
 
 def test_node_missing_returns_none(store: GraphStore) -> None:
+    store.write([], [])
     assert store.node("nonexistent") is None
 
 
@@ -440,6 +447,7 @@ def test_edges_from_limit(store: GraphStore) -> None:
 
 
 def test_stats_empty(store: GraphStore) -> None:
+    store.write([], [])
     s = store.stats()
     assert s["total_nodes"] == 0
     assert s["total_edges"] == 0
@@ -615,3 +623,64 @@ class TestMetadataMigration:
             store = GraphStore(db)
             assert store.node("old:1") is not None
             store.close()
+
+
+# ---------------------------------------------------------------------------
+# Unbuilt and empty stores
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda s: s.stats(),
+        lambda s: s.node("a"),
+        lambda s: s.query_nodes(),
+        lambda s: s.edges_within({"a"}),
+        lambda s: s.expand(["a"]),
+        lambda s: s.callers_of("a"),
+        lambda s: s.edges_from("a"),
+        lambda s: s.edges_touching("a"),
+        lambda s: s.source_hashes(),
+    ],
+)
+def test_reading_a_missing_store_raises_and_creates_nothing(tmp_path: Path, read) -> None:
+    db = tmp_path / ".mykg" / "graph.sqlite"
+    with pytest.raises(GraphStoreNotFoundError, match="graph.sqlite"):
+        read(GraphStore(db))
+    assert not db.parent.exists()
+
+
+def test_is_built_needs_a_node(tmp_path: Path) -> None:
+    db = tmp_path / ".mykg" / "graph.sqlite"
+    assert not graph_is_built(db)
+    assert not GraphStore(db).is_built()
+    assert not db.parent.exists()
+
+    store = GraphStore(db)
+    store.write([], [])
+    assert not store.is_built()
+    store.close()
+    assert db.exists()
+    assert not graph_is_built(db)
+
+    store.write([_node("x")], [])
+    assert store.is_built()
+    assert graph_is_built(db)
+    store.close()
+    assert GraphStore(db).is_built()
+    assert [p.name for p in db.parent.iterdir()] == ["graph.sqlite"]
+
+
+def test_graph_is_built_rejects_files_that_are_not_graphs(tmp_path: Path) -> None:
+    empty = tmp_path / "empty.sqlite"
+    empty.touch()
+    text = tmp_path / "notes.sqlite"
+    text.write_text("not a database, " * 100)
+    assert not graph_is_built(empty)
+    assert not graph_is_built(text)
+    assert not graph_is_built(tmp_path)
+
+
+def test_memory_store_can_be_read_before_it_is_written() -> None:
+    assert GraphStore(":memory:").stats()["total_nodes"] == 0
