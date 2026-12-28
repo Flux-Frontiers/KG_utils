@@ -532,29 +532,38 @@ def test_diff_snapshots_missing_returns_error(mgr: SnapshotManager) -> None:
     assert "error" in result
 
 
-def test_save_snapshot_dedup_refreshes_in_place(mgr: SnapshotManager) -> None:
-    """Saving with same version + metrics updates timestamp, not a new entry."""
-    snap1 = mgr.capture(
-        version="1.0.0",
-        branch="main",
-        graph_stats_dict={"total_nodes": 10, "total_edges": 5},
-        tree_hash="hash-a",
-        key="hash-a",
-    )
-    mgr.save_snapshot(snap1)
+def test_save_snapshot_unchanged_writes_nothing(mgr: SnapshotManager) -> None:
+    """Same version, subject and metrics: ``None``, and the last snapshot stays."""
 
-    snap2 = mgr.capture(
-        version="1.0.0",
-        branch="main",
-        graph_stats_dict={"total_nodes": 10, "total_edges": 5},
-        tree_hash="hash-b",
-        key="hash-b",
-    )
-    mgr.save_snapshot(snap2)  # same metrics → dedup
+    def capture(key: str):
+        return mgr.capture(
+            version="1.0.0",
+            branch="main",
+            graph_stats_dict={"total_nodes": 10, "total_edges": 5},
+            key=key,
+        )
 
-    snaps = mgr.list_snapshots()
-    assert len(snaps) == 1
-    assert snaps[0]["key"] == "hash-b"
+    assert mgr.save_snapshot(capture("v1")) is not None
+    before = {p.name: p.read_bytes() for p in mgr.snapshots_dir.iterdir()}
+
+    assert mgr.save_snapshot(capture("v2")) is None
+    assert mgr.save_snapshot(capture("v1")) is None
+    assert {p.name: p.read_bytes() for p in mgr.snapshots_dir.iterdir()} == before
+
+    assert mgr.save_snapshot(capture("v2"), force=True) is not None
+    assert {s["key"] for s in mgr.list_snapshots()} == {"v1", "v2"}
+
+
+def test_reading_snapshots_creates_no_folder(tmp_path: Path) -> None:
+    mgr = SnapshotManager(tmp_path / ".mykg" / "snapshots")
+    assert mgr.list_snapshots() == []
+    assert mgr.load_snapshot("latest") is None
+    assert mgr.get_baseline() is None
+    mgr.prune_snapshots(dry_run=True)
+    assert not (tmp_path / ".mykg").exists()
+
+    mgr.save_snapshot(mgr.capture(version="1", graph_stats_dict={"total_nodes": 1}))
+    assert len(mgr.list_snapshots()) == 1
 
 
 def test_save_snapshot_force_adds_new_entry(mgr: SnapshotManager) -> None:
@@ -660,6 +669,7 @@ def test_load_manifest_normalises_legacy_tree_hash(mgr: SnapshotManager) -> None
         "last_update": "2026-01-01T00:00:00+00:00",
         "snapshots": [{"tree_hash": "legacy-key", "timestamp": "2026-01-01T00:00:00+00:00"}],
     }
+    mgr.snapshots_dir.mkdir()
     mgr.manifest_path.write_text(json.dumps(raw), encoding="utf-8")
 
     manifest = mgr.load_manifest()
@@ -719,12 +729,11 @@ def test_capture_records_subject_and_tool_separately(mgr: SnapshotManager) -> No
     assert snap.tool_version == mgr._package_version()
 
 
-def test_dedup_refresh_keeps_manifest_and_file_in_agreement(mgr: SnapshotManager) -> None:
+def test_resave_with_new_subject_keeps_manifest_and_file_in_agreement(mgr: SnapshotManager) -> None:
     """Re-saving with a corrected subject must update the manifest, not only the file.
 
-    The dedup branch used to copy four fields onto the existing entry, so
-    ``subject``, ``tool``, ``tool_version`` and ``version`` kept whatever the
-    first save wrote. ``snapshot list`` reads the manifest and ``snapshot show``
+    A changed subject is a change, so the save is not skipped, and the same key
+    replaces the entry. Saving used to copy only some fields onto it. ``snapshot list`` reads the manifest and ``snapshot show``
     reads the file, so the two disagreed indefinitely with a zero exit.
     """
     stats = {"total_nodes": 10, "total_edges": 4}
@@ -748,7 +757,7 @@ def test_dedup_refresh_keeps_manifest_and_file_in_agreement(mgr: SnapshotManager
     assert path is not None
 
     entries = mgr.list_snapshots()
-    assert len(entries) == 1, "dedup must refresh in place, not append"
+    assert len(entries) == 1, "the same key must replace, not append"
     entry = entries[0]
     on_disk = json.loads(path.read_text(encoding="utf-8"))
 
@@ -757,46 +766,34 @@ def test_dedup_refresh_keeps_manifest_and_file_in_agreement(mgr: SnapshotManager
         assert entry[field] == on_disk[field], f"{field} diverged between manifest and file"
 
 
-def test_dedup_refresh_updates_ignored_metrics(tmp_path: Path) -> None:
-    """A metrics_ignore key differs without counting as a change; the entry still refreshes.
-
-    Same divergence as the provenance fields, reached down the one path that
-    is allowed to treat two different metrics dicts as equal.
-    """
+def test_a_change_only_in_ignored_metrics_is_not_saved(tmp_path: Path) -> None:
+    """A ``metrics_ignore`` key does not count as a change."""
 
     class Sub(SnapshotManager):
         metrics_ignore = frozenset({"db_path"})
 
     mgr = Sub(tmp_path / "snapshots")
-    mgr.save_snapshot(
-        mgr.capture(
-            version="1.0.0",
-            branch="main",
-            graph_stats_dict={"total_nodes": 3, "total_edges": 1},
-            key="1.0.0",
-            db_path="/old/graph.sqlite",
-        )
-    )
-    path = mgr.save_snapshot(
-        mgr.capture(
-            version="1.0.0",
-            branch="main",
-            graph_stats_dict={"total_nodes": 3, "total_edges": 1},
-            key="1.0.0",
-            db_path="/new/graph.sqlite",
-        )
-    )
-    assert path is not None
 
-    entries = mgr.list_snapshots()
-    assert len(entries) == 1
-    assert entries[0]["metrics"]["db_path"] == "/new/graph.sqlite"
-    assert entries[0]["metrics"] == json.loads(path.read_text(encoding="utf-8"))["metrics"]
+    def save(db_path: str) -> Path | None:
+        return mgr.save_snapshot(
+            mgr.capture(
+                version="1.0.0",
+                branch="main",
+                graph_stats_dict={"total_nodes": 3, "total_edges": 1},
+                key="1.0.0",
+                db_path=db_path,
+            )
+        )
+
+    assert save("/old/graph.sqlite") is not None
+    assert save("/new/graph.sqlite") is None
+    assert mgr.list_snapshots()[0]["metrics"]["db_path"] == "/old/graph.sqlite"
 
 
 def test_manifest_dual_read_keeps_legacy_entries_addressable(mgr: SnapshotManager) -> None:
     """A tree-hash-keyed manifest written by an older release still loads."""
     key = "c" * 40
+    mgr.snapshots_dir.mkdir()
     (mgr.snapshots_dir / f"{key}.json").write_text(
         json.dumps(
             {

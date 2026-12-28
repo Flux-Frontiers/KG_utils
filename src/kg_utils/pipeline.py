@@ -423,6 +423,15 @@ class KGModule(ABC):
             self._store = GraphStore(self.db_path)
         return self._store
 
+    def is_built(self) -> bool:
+        """Whether the graph holds at least one node; creates nothing.
+
+        Use this instead of ``db_path.exists()``, which accepts an empty store.
+
+        :return: ``False`` when the graph is missing or empty.
+        """
+        return self.store.is_built()
+
     @property
     def embedder(self) -> Embedder:
         """Embedding backend (lazy-initialised, shared between index and query)."""

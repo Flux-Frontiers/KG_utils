@@ -62,7 +62,8 @@ class SnapshotManager:
     :cvar metrics_ignore: Metric keys :meth:`_metrics_changed` ignores when
         deciding whether two snapshots differ meaningfully.
 
-    :param snapshots_dir: Directory for snapshot JSON files and manifest.
+    :param snapshots_dir: Directory for snapshot JSON files and manifest;
+        created by the first save, never by reading.
     :param package_name: Package name for auto-detecting version. Overrides
         the :attr:`package_name` class attribute for this instance; omit it to
         use the class attribute.
@@ -99,7 +100,6 @@ class SnapshotManager:
         db_path: Path | str | None = None,
     ) -> None:
         self.snapshots_dir = Path(snapshots_dir)
-        self.snapshots_dir.mkdir(parents=True, exist_ok=True)
         self.manifest_path = self.snapshots_dir / "manifest.json"
         # Falls back to the class attribute, so a subclass sets one string
         # rather than carrying an __init__ that only forwards to super().
@@ -305,9 +305,8 @@ class SnapshotManager:
     def _manifest_entry(self, snapshot: Snapshot, snapshot_file: Path) -> dict[str, Any]:
         """Return the manifest record describing *snapshot*.
 
-        Both branches of :meth:`save_snapshot` build their entry here so that
-        the manifest and the snapshot file can never carry different
-        provenance for the same key.
+        Every field comes from *snapshot* itself, so the manifest and the
+        snapshot file can never carry different provenance for the same key.
 
         :param snapshot: The snapshot being recorded.
         :param snapshot_file: The file it was written to.
@@ -335,13 +334,15 @@ class SnapshotManager:
         Rejects snapshots with zero ``total_nodes`` to protect against
         saving degenerate (unbuilt) state.
 
-        If ``version`` and ``metrics`` are unchanged from the latest snapshot,
-        the existing entry is refreshed in-place rather than creating a new
-        history entry. Pass ``force=True`` to always create a new entry.
+        Saves nothing and returns ``None`` when ``version``, ``subject`` and
+        ``metrics`` (less :attr:`metrics_ignore`) all match the latest
+        snapshot. Pass ``force=True`` to save anyway. A snapshot whose key is
+        already in the history replaces that entry.
 
         :param snapshot: Snapshot to save.
-        :param force: If ``True``, always write a new history entry.
-        :return: Path to the saved JSON file, or ``None`` if no-op.
+        :param force: If ``True``, save even when nothing changed.
+        :return: Path to the saved JSON file, or ``None`` if nothing changed
+            and nothing was written.
         :raises ValueError: If ``total_nodes`` is 0.
         """
         m = snapshot.metrics
@@ -356,38 +357,16 @@ class SnapshotManager:
 
         manifest = self.load_manifest()
 
-        # Dedup: refresh latest entry if nothing meaningful changed.
         if not force and manifest.snapshots:
-            latest_entry = max(manifest.snapshots, key=lambda x: x.get("timestamp", ""))
-            if snapshot.version == latest_entry.get("version", "") and not self._metrics_changed(
-                snapshot.metrics, latest_entry.get("metrics", {})
+            latest = max(manifest.snapshots, key=lambda x: x.get("timestamp", ""))
+            if (
+                snapshot.version == latest.get("version", "")
+                and snapshot.subject == latest.get("subject", "")
+                and not self._metrics_changed(snapshot.metrics, latest.get("metrics", {}))
             ):
-                old_key = latest_entry["key"]
-                old_file = self.snapshots_dir / latest_entry.get("file", f"{old_key}.json")
+                return None
 
-                snapshot_file = self.snapshots_dir / f"{snapshot.key}.json"
-                snapshot_file.write_text(
-                    json.dumps(snapshot.to_dict(), indent=2) + "\n", encoding="utf-8"
-                )
-
-                if old_key != snapshot.key and old_file.exists():
-                    old_file.unlink()
-
-                # Replace the record wholesale rather than patching a few
-                # fields: a partial refresh left ``subject``, ``tool``,
-                # ``tool_version``, ``version`` and any ``metrics_ignore`` key
-                # holding whatever the *previous* save wrote, so the manifest
-                # and the file on disk could disagree indefinitely -- ``list``
-                # reads one, ``show`` the other, and nothing surfaced it.
-                # Mutating in place keeps the entry's position in the history.
-                latest_entry.clear()
-                latest_entry.update(self._manifest_entry(snapshot, snapshot_file))
-
-                manifest.last_update = datetime.now(UTC).isoformat()
-                self._save_manifest(manifest)
-                return snapshot_file
-
-        # Normal path: new or changed snapshot.
+        self.snapshots_dir.mkdir(parents=True, exist_ok=True)
         snapshot_file = self.snapshots_dir / f"{snapshot.key}.json"
         snapshot_file.write_text(json.dumps(snapshot.to_dict(), indent=2) + "\n", encoding="utf-8")
 
@@ -430,6 +409,7 @@ class SnapshotManager:
         return manifest
 
     def _save_manifest(self, manifest: SnapshotManifest) -> None:
+        self.snapshots_dir.mkdir(parents=True, exist_ok=True)
         self.manifest_path.write_text(
             json.dumps(manifest.to_dict(), indent=2) + "\n", encoding="utf-8"
         )

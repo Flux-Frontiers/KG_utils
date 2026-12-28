@@ -113,13 +113,55 @@ class ProvMeta:
 # ---------------------------------------------------------------------------
 
 
+class GraphStoreNotFoundError(FileNotFoundError):
+    """Raised when a graph store is read before anything has built it.
+
+    The graph's counterpart of
+    :class:`~kg_utils.vector_backend.VectorStoreNotFoundError`, and a
+    :class:`FileNotFoundError` for the same reason: a caller already catching
+    :class:`OSError` is unaffected.
+    """
+
+
+def graph_is_built(db_path: str | Path) -> bool:
+    """Whether *db_path* is a graph store that holds at least one node.
+
+    A file that exists is not proof of a build: opening a store used to create
+    an empty one, and an interrupted build leaves one behind. Never creates
+    the file, and never raises for one that is missing or is not a graph.
+
+    :param db_path: Path to a ``graph.sqlite`` with the standard ``nodes`` table.
+    :return: ``True`` when the store has a node to serve.
+    """
+    path = Path(db_path)
+    if not path.is_file():
+        return False
+    # A WAL store in a read-only directory cannot open normally; immutable
+    # reads it without the sidecar files SQLite would have to create.
+    for mode in ("mode=rw", "immutable=1"):
+        try:
+            con = sqlite3.connect(f"{path.resolve().as_uri()}?{mode}", uri=True)
+        except sqlite3.Error:
+            continue
+        try:
+            return con.execute("SELECT 1 FROM nodes LIMIT 1").fetchone() is not None
+        except sqlite3.Error:
+            continue
+        finally:
+            con.close()
+    return False
+
+
 class GraphStore:
     """SQLite-backed authoritative store for a knowledge graph.
 
     Manages the ``nodes`` and ``edges`` tables and provides graph traversal
     primitives consumed by the query layer.
 
-    :param db_path: Path to the SQLite database file (created if absent).
+    Writing creates the database file. Reading does not: every read method
+    raises :class:`GraphStoreNotFoundError` while the file does not exist.
+
+    :param db_path: Path to the SQLite database file.
     """
 
     def __init__(self, db_path: str | Path) -> None:
@@ -132,7 +174,10 @@ class GraphStore:
 
     @property
     def con(self) -> sqlite3.Connection:
-        """Lazy SQLite connection (created on first access)."""
+        """Lazy SQLite connection, creating the database file if it is absent.
+
+        This is the write path. The read methods go through :attr:`_reader`.
+        """
         if self._con is None:
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
             self._con = sqlite3.connect(
@@ -142,6 +187,28 @@ class GraphStore:
             self._con.executescript(_SCHEMA_SQL)
             _migrate(self._con)
         return self._con
+
+    @property
+    def _reader(self) -> sqlite3.Connection:
+        """The connection for a read, refusing to invent a missing store.
+
+        :raises GraphStoreNotFoundError: If the database file does not exist.
+        """
+        if self._con is None and str(self.db_path) != ":memory:" and not self.db_path.exists():
+            raise GraphStoreNotFoundError(
+                f"Graph store not found: {self.db_path}. Nothing has written it -- "
+                "build the knowledge graph first."
+            )
+        return self.con
+
+    def is_built(self) -> bool:
+        """Whether the store holds at least one node; never creates the file.
+
+        :return: ``False`` for a missing store and for an empty one.
+        """
+        if self._con is not None:
+            return self._con.execute("SELECT 1 FROM nodes LIMIT 1").fetchone() is not None
+        return graph_is_built(self.db_path)
 
     def close(self) -> None:
         """Close the underlying SQLite connection."""
@@ -221,12 +288,12 @@ class GraphStore:
         :return: ``{path: sha256}``, or ``None`` when the store has none recorded
             (built before hashes existed, or by a writer that does not record).
         """
-        exists = self.con.execute(
+        exists = self._reader.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sources'"
         ).fetchone()
         if not exists:
             return None
-        return dict(self.con.execute("SELECT path, sha256 FROM sources").fetchall())
+        return dict(self._reader.execute("SELECT path, sha256 FROM sources").fetchall())
 
     def _upsert_nodes(self, nodes: Iterable[NodeSpec]) -> None:
         rows = [
@@ -294,7 +361,7 @@ class GraphStore:
         :param node_id: Stable node identifier.
         :return: Node dict or ``None`` if not found.
         """
-        row = self.con.execute(
+        row = self._reader.execute(
             """
             SELECT id, kind, name, qualname, module_path, lineno, end_lineno, docstring,
                    metadata
@@ -333,7 +400,7 @@ class GraphStore:
             params.append(module)
 
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        rows = self.con.execute(
+        rows = self._reader.execute(
             f"""
             SELECT id, kind, name, qualname, module_path, lineno, end_lineno, docstring,
                    metadata
@@ -357,10 +424,10 @@ class GraphStore:
         if not node_ids:
             return []
 
-        self.con.execute("DROP TABLE IF EXISTS _tmp_ids;")
-        self.con.execute("CREATE TEMP TABLE _tmp_ids (id TEXT PRIMARY KEY);")
-        self.con.executemany("INSERT INTO _tmp_ids (id) VALUES (?)", [(i,) for i in node_ids])
-        rows = self.con.execute(
+        self._reader.execute("DROP TABLE IF EXISTS _tmp_ids;")
+        self._reader.execute("CREATE TEMP TABLE _tmp_ids (id TEXT PRIMARY KEY);")
+        self._reader.executemany("INSERT INTO _tmp_ids (id) VALUES (?)", [(i,) for i in node_ids])
+        rows = self._reader.execute(
             """
             SELECT e.src, e.rel, e.dst, e.evidence
             FROM edges e
@@ -401,7 +468,7 @@ class GraphStore:
         for h in range(1, hop + 1):
             nxt: list[str] = []
             for nid in frontier:
-                rows = self.con.execute(
+                rows = self._reader.execute(
                     f"""
                     SELECT src, dst FROM edges
                     WHERE (src = ? OR dst = ?)
@@ -549,19 +616,19 @@ class GraphStore:
         :param rel: Relation type to invert (default ``"CALLS"``).
         :return: List of caller node dicts, deduplicated.
         """
-        direct = self.con.execute(
+        direct = self._reader.execute(
             "SELECT src, evidence FROM edges WHERE dst = ? AND rel = ?",
             (node_id, rel),
         ).fetchall()
 
-        stubs = self.con.execute(
+        stubs = self._reader.execute(
             "SELECT src FROM edges WHERE dst = ? AND rel = 'RESOLVES_TO'",
             (node_id,),
         ).fetchall()
 
         stub_callers: list[tuple[str, str | None, str]] = []
         for (stub_id,) in stubs:
-            rows = self.con.execute(
+            rows = self._reader.execute(
                 "SELECT src, evidence FROM edges WHERE dst = ? AND rel = ?",
                 (stub_id, rel),
             ).fetchall()
@@ -627,7 +694,7 @@ class GraphStore:
             return True
 
         # Generic: find the module node by kind+module_path (no ID prefix assumptions)
-        module_row = self.con.execute(
+        module_row = self._reader.execute(
             "SELECT id FROM nodes WHERE kind = 'module' AND module_path = ? LIMIT 1",
             (module_path,),
         ).fetchone()
@@ -635,7 +702,7 @@ class GraphStore:
             return True
 
         module_id = module_row[0]
-        import_rows = self.con.execute(
+        import_rows = self._reader.execute(
             "SELECT dst FROM edges WHERE src = ? AND rel = 'IMPORTS'",
             (module_id,),
         ).fetchall()
@@ -649,7 +716,7 @@ class GraphStore:
             return True
 
         for sym_id in matching_import_symbols:
-            hit = self.con.execute(
+            hit = self._reader.execute(
                 "SELECT 1 FROM edges WHERE src = ? AND rel = 'RESOLVES_TO' AND dst = ? LIMIT 1",
                 (sym_id, target_node_id),
             ).fetchone()
@@ -672,7 +739,7 @@ class GraphStore:
         if limit is not None:
             query += " LIMIT ?"
             params.append(limit)
-        rows = self.con.execute(query, params).fetchall()
+        rows = self._reader.execute(query, params).fetchall()
         return [{"src": r[0], "rel": r[1], "dst": r[2], "evidence": r[3]} for r in rows]
 
     def edges_touching(
@@ -715,7 +782,7 @@ class GraphStore:
         if limit is not None:
             sql += " LIMIT ?"
             args.append(limit)
-        rows = self.con.execute(sql, args).fetchall()
+        rows = self._reader.execute(sql, args).fetchall()
         return [{"src": r[0], "rel": r[1], "dst": r[2], "evidence": r[3]} for r in rows]
 
     # ------------------------------------------------------------------
@@ -729,10 +796,12 @@ class GraphStore:
                  ``node_counts``, ``edge_counts``, ``docstring_coverage``,
                  ``snapshot_count``.
         """
-        node_rows = self.con.execute("SELECT kind, COUNT(*) FROM nodes GROUP BY kind").fetchall()
-        edge_rows = self.con.execute("SELECT rel, COUNT(*) FROM edges GROUP BY rel").fetchall()
-        total_nodes = self.con.execute("SELECT COUNT(*) FROM nodes").fetchone()[0]
-        total_edges = self.con.execute("SELECT COUNT(*) FROM edges").fetchone()[0]
+        node_rows = self._reader.execute(
+            "SELECT kind, COUNT(*) FROM nodes GROUP BY kind"
+        ).fetchall()
+        edge_rows = self._reader.execute("SELECT rel, COUNT(*) FROM edges GROUP BY rel").fetchall()
+        total_nodes = self._reader.execute("SELECT COUNT(*) FROM nodes").fetchone()[0]
+        total_edges = self._reader.execute("SELECT COUNT(*) FROM edges").fetchone()[0]
 
         node_counts: dict[str, int] = {r[0]: r[1] for r in node_rows}
         symbol_count = node_counts.get("symbol", 0)
@@ -740,7 +809,7 @@ class GraphStore:
         fn_count = node_counts.get("function", 0)
         method_count = node_counts.get("method", 0)
         fn_method_total = fn_count + method_count
-        with_doc = self.con.execute(
+        with_doc = self._reader.execute(
             "SELECT COUNT(*) FROM nodes"
             " WHERE kind IN ('function','method')"
             " AND docstring IS NOT NULL AND docstring != ''"

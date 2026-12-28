@@ -659,6 +659,24 @@ def test_a_project_with_no_graph_is_answered_from_the_default_store(
     assert not (tmp_path / ".mkg").exists(), "nothing is created in the project"
 
 
+def test_an_empty_graph_is_not_served(
+    tmp_path: Path, elsewhere: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An existing but empty graph is refused, and gives way to the default store."""
+    empty = _KG(tmp_path)
+    empty.store.write([], [])
+    empty.close()
+
+    server = make_server(lambda: _KG(tmp_path), name="mkg", kind="test")
+    result = _call(server, "stats")
+    assert result.isError
+    assert "is empty" in _text(result)
+
+    server.set_default_store(lambda: _KG(elsewhere), source="$MKG_REPO")
+    assert not _call(server, "stats").isError
+    assert str(elsewhere.resolve()) in _serving(capsys)
+
+
 def test_when_neither_store_is_built_the_error_names_both(tmp_path: Path) -> None:
     project, default = tmp_path / "project", tmp_path / "default"
     server = make_server(lambda: _KG(project), name="mkg", kind="test")

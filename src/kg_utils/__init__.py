@@ -29,6 +29,9 @@ Sub-packages / modules:
                           generation is in the imagewright package.
     kg_utils.worker     — RunPod worker protocol helpers and WorkerClient for /runsync calls.
     kg_utils.retrieval  — Shared retrieval helpers: hit_to_dict, attach_content_by_sqlite.
+    kg_utils.retrieval.diary_plan — plan_diary_query, weave, pick_diary_entries,
+                          lead_with: how a worker turns a question into a dated
+                          search over diaries. Prompts are the caller's.
     kg_utils.analysis   — ScoreSet, load_scores, available_metrics: persisted
                           centrality read back for ranking and visual encoding.
     kg_utils.testing    — HashEmbedder: a model-free embedder for KG test suites.

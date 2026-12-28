@@ -13,6 +13,7 @@ in 0.29.0.
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 import numpy as np
@@ -174,6 +175,48 @@ def test_sqlite_wipe_resets(tmp_path):
     assert sb.count() == 8
     sb.open(wipe=True)
     assert sb.count() == 0
+
+
+def _big_store(path, n=3000):
+    rng = np.random.default_rng(0)
+    sb = SqliteVecBackend(path, dim=DIM, meta_columns=META)
+    sb.open(wipe=True)
+    sb.upsert([{"id": f"n{i}", "vector": rng.normal(size=DIM).tolist()} for i in range(n)])
+    return sb
+
+
+def test_sqlite_wipe_gives_the_space_back(tmp_path):
+    """Dropped tables leave free pages; a wiped store must not keep its old size."""
+    path = tmp_path / "vectors.sqlite"
+    sb = _big_store(path)
+    sb.close()
+    full = path.stat().st_size
+
+    rows, v = _corpus()
+    sb.open(wipe=True)
+    sb.upsert(rows)
+    assert [h["id"] for h in sb.search(v[4].tolist(), 1)] == ["n4"]
+    assert sb._c().execute("PRAGMA freelist_count").fetchone()[0] == 0
+    sb.close()
+    assert path.stat().st_size < full / 2
+
+
+def test_sqlite_wipe_survives_an_open_reader(tmp_path):
+    """The shrink is best effort: a reader mid-query must not fail the build."""
+    path = tmp_path / "vectors.sqlite"
+    _big_store(path).close()
+    reader = sqlite3.connect(path)
+    cursor = reader.execute("SELECT id FROM vec_meta")
+    cursor.fetchone()
+
+    sb = SqliteVecBackend(path, dim=DIM, meta_columns=META)
+    sb.open(wipe=True)
+    rows, _ = _corpus()
+    sb.upsert(rows)
+    assert sb.count() == len(rows)
+    assert len(cursor.fetchall()) == 2999  # its snapshot is intact
+    reader.close()
+    sb.close()
 
 
 # ---------------------------------------------------------------------------
