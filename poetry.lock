@@ -941,19 +941,19 @@ files = [
 
 [[package]]
 name = "doc-kg"
-version = "0.31.1"
+version = "0.35.1"
 description = "A tool to build a semantically searchable knowledge graph from markdown and text documents"
 optional = false
 python-versions = "<3.14,>=3.12"
 groups = ["dev"]
 files = [
-    {file = "doc_kg-0.31.1-py3-none-any.whl", hash = "sha256:43aadeb530d04d2d92138a535b44ec7b8ba829e0e0370ce3e372397229f1b732"},
-    {file = "doc_kg-0.31.1.tar.gz", hash = "sha256:b5c0e32b086cac92c09bb8caf25805ae23f4441df180957d2c9f8a5a3ab6ecb8"},
+    {file = "doc_kg-0.35.1-py3-none-any.whl", hash = "sha256:ae9b9d61b2a5b43c77bffe1e8e8cf3402dc319f27c9cd3d46ea818e804d9b5f0"},
+    {file = "doc_kg-0.35.1.tar.gz", hash = "sha256:9ce6beefba4648417f868c5fd7f1e939e222b6902c837892487e9fc0febf626d"},
 ]
 
 [package.dependencies]
 click = ">=8.1.0,<9"
-kgmodule-utils = {version = ">=0.35.0", extras = ["mcp", "pdf", "semantic"]}
+kgmodule-utils = {version = ">=0.40.0", extras = ["mcp", "pdf", "semantic"]}
 pyyaml = ">=6.0.0"
 rich = ">=14.3.3,<15"
 tqdm = ">=4.60"
@@ -3618,15 +3618,15 @@ markers = {main = "extra == \"semantic\" or extra == \"ingest\" or extra == \"pd
 
 [[package]]
 name = "quiltwright"
-version = "0.17.0"
+version = "0.17.1"
 description = "Holographic output for Looking Glass displays: off-axis multi-view quilts from PyVista, POV-Ray or Blender Cycles scenes"
 optional = true
 python-versions = "<3.14,>=3.12"
 groups = ["main"]
 markers = "extra == \"viz3d-qt\""
 files = [
-    {file = "quiltwright-0.17.0-py3-none-any.whl", hash = "sha256:bf293333396c28d5c111f0badfdfbdaf945985b1b12d8b30f98d7e5f60d063a3"},
-    {file = "quiltwright-0.17.0.tar.gz", hash = "sha256:8560f434f49a797eac1cc080f32deeffad85e5755127f496bb4646cabce41b9f"},
+    {file = "quiltwright-0.17.1-py3-none-any.whl", hash = "sha256:99c99048955ba23e63c6312582f1ee43aed612607c6a034cd7b0d84bc392ed83"},
+    {file = "quiltwright-0.17.1.tar.gz", hash = "sha256:b3d6ca9ab228134e2a0e312f527712f71ccdbb97cd2b082b636b72022f37ed56"},
 ]
 
 [package.dependencies]
