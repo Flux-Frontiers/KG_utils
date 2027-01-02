@@ -1,40 +1,32 @@
-# Release Notes -- v0.41.0
+# Release Notes -- v0.42.0
 
-> Released: 2026-12-28
+> Released: 2027-01-01
 
 ### Added
 
-- **`graph_is_built()`, `GraphStore.is_built()` and `KGModule.is_built()`.**
-  True only when the graph holds a node, and nothing is created by asking.
-  `db_path.exists()` accepts an empty `graph.sqlite`, so a command that checks
-  it goes on and fails later with a raw error. Modules should switch to this
-  check.
-- **`kg_utils.retrieval.diary_plan`**, the diary search planner that
-  gutenberg_kg's and corpus_pepys's workers each carried a copy of. The caller
-  passes its system prompts, the diaries a question names and, for several
-  diaries, the author of each.
+- **`kg_utils.retrieval.matches_first()`**, the sort key that lists direct
+  matches before the neighbors graph expansion brings in. `KGModule`'s default
+  order already worked this way and now uses it; its results are unchanged. It
+  is shared so that modules with their own `query` can use the same order.
 
 ### Changed
 
-- **An unchanged snapshot is not saved.** When the version, subject and
-  metrics match the latest snapshot, `save_snapshot()` returns `None` and
-  writes nothing. It used to write the new key and delete the previous
-  snapshot's file. `force=True` still saves. A command that prints the
-  returned path must handle `None`.
-- **Reading a graph that does not exist raises `GraphStoreNotFoundError`**, a
-  `FileNotFoundError` that names the path. It used to create the folder and an
-  empty `graph.sqlite`, and answer from that. Writing still creates both.
-- **An MCP server refuses an empty graph** as it does a missing one, and falls
-  back to the default store when one is set.
+- **`rerank_mode="hybrid"` lists every direct match before any neighbor.** A
+  neighbor inherits its match's vector score, so it could come before the next
+  match and push it out of the results. In test searches built from two code
+  graphs, more right answers reach the top 10 (442 to 479 of 600 in Swift, 286
+  to 290 of 324 in TypeScript) and slightly fewer come first (318 to 307, 273 to
+  271). `relevance.score` is unchanged, so scores no longer fall steadily down
+  the list. swift_kg's and tscode_kg's servers use this mode by default.
 
 ### Fixed
 
-- **`SnapshotManager` creates its folder on the first save**, not when it is
-  opened to read.
-- **A wiped vector store gives its space back.** `SqliteVecBackend.open(wipe=True)`
-  dropped the tables but SQLite kept their pages, so a store rebuilt smaller
-  stayed at its old size: 581 MB of 1.33 GB in one bundle. If another
-  connection blocks the shrink, the wipe still succeeds and logs a warning.
+- **`KGModule.close()` closes the vector store too.** It closed only the graph
+  database, so a program that opened many stores could run out of open files and
+  stop with `unable to open database file`.
+- **`GraphStore.edges_within()` is faster on a large graph.** SQLite read every
+  edge to find the ones between a few nodes. It now starts from those nodes, and
+  returns the edges sorted by source, relation and target.
 
 ---
 
