@@ -152,3 +152,17 @@ def test_semantic_index_close_tolerates_a_backend_without_close(tmp_path: Path) 
     index = SemanticIndex(tmp_path / "v.sqlite", embedder=HashEmbedder(), backend=_NoClose())  # type: ignore[arg-type]
     index.close()  # must not raise
     SemanticIndex(tmp_path / "v.sqlite", embedder=HashEmbedder()).close()  # no backend yet
+
+
+def test_close_releases_the_vector_store(repo: Path) -> None:
+    """Every KG left open held its vector database's files (sweep item 166)."""
+    kg = _kg(repo)
+    kg.close()  # nothing open yet
+    kg.build(wipe=True)
+    assert kg.query("vector index", k=1).nodes
+    wal = Path(f"{kg.vectors_path}-wal")
+    assert wal.exists()
+    kg.close()
+    assert not wal.exists()
+    assert kg.query("vector index", k=1).nodes  # a later call reopens it
+    kg.close()

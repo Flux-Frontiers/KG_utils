@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   order already worked this way and now uses it; its results are unchanged. It
   is shared so that modules with their own `query` can use the same order.
 
+### Fixed
+
+- **`KGModule.close()` closes the vector store too.** It closed only the graph
+  database, so a program that opened many stores could run out of open files and
+  stop with `unable to open database file`.
+- **`GraphStore.edges_within()` is faster on a large graph.** SQLite read every
+  edge to find the ones between a few nodes. It now starts from those nodes, and
+  returns the edges sorted by source, relation and target.
+
 ## [0.41.0] - 2026-12-28
 
 ### Added
