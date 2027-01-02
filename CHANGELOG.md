@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   order already worked this way and now uses it; its results are unchanged. It
   is shared so that modules with their own `query` can use the same order.
 
+### Changed
+
+- **`rerank_mode="hybrid"` lists every direct match before any neighbor.** A
+  neighbor inherits its match's vector score, so it could come before the next
+  match and push it out of the results. In test searches built from two code
+  graphs, more right answers reach the top 10 (442 to 479 of 600 in Swift, 286
+  to 290 of 324 in TypeScript) and slightly fewer come first (318 to 307, 273 to
+  271). `relevance.score` is unchanged, so scores no longer fall steadily down
+  the list. swift_kg's and tscode_kg's servers use this mode by default.
+
 ### Fixed
 
 - **`KGModule.close()` closes the vector store too.** It closed only the graph

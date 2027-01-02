@@ -681,7 +681,8 @@ class KGModule(ABC):
         :param max_nodes: Maximum nodes to return.
         :param min_score: Minimum semantic score for seed inclusion.
         :param max_per_module: Optional cap on returned nodes per module path.
-        :param rerank_mode: ``'legacy'`` | ``'semantic'`` | ``'hybrid'``.
+        :param rerank_mode: ``'legacy'`` | ``'semantic'`` | ``'hybrid'``. The
+            first and last list every direct match before any neighbour.
         :param rerank_semantic_weight: Semantic weight for ``'hybrid'`` mode.
         :param rerank_lexical_weight: Lexical weight for ``'hybrid'`` mode.
         :return: :class:`~kg_utils.types.QueryResult`.
@@ -715,7 +716,7 @@ class KGModule(ABC):
                 else sem
             )
             if rerank_mode == "hybrid":
-                return (-hybrid, float(prov.best_hop), self._kind_priority(kind), 0, nid)
+                return matches_first(prov.best_hop, -hybrid, self._kind_priority(kind), nid)
             if rerank_mode == "semantic":
                 return (-sem, float(prov.best_hop), self._kind_priority(kind), 0, nid)
             return matches_first(prov.best_hop, dist, self._kind_priority(kind), nid)
@@ -806,7 +807,8 @@ class KGModule(ABC):
         :param max_nodes: Maximum nodes to return (``None`` = no limit).
         :param min_score: Minimum semantic score for seed inclusion.
         :param max_per_module: Optional cap on returned nodes per module.
-        :param rerank_mode: ``'legacy'`` | ``'semantic'`` | ``'hybrid'``.
+        :param rerank_mode: ``'legacy'`` | ``'semantic'`` | ``'hybrid'``. The
+            first and last list every direct match before any neighbour.
         :param rerank_semantic_weight: Semantic weight for ``'hybrid'`` mode.
         :param rerank_lexical_weight: Lexical weight for ``'hybrid'`` mode.
         :param missing_lineno_policy: ``'cap_or_skip'`` (default) or ``'legacy'``.
@@ -846,7 +848,7 @@ class KGModule(ABC):
                 else sem
             )
             if rerank_mode == "hybrid":
-                n["_rank_key"] = (-hybrid, float(prov.best_hop), kind_pri, 0, n["id"])
+                n["_rank_key"] = matches_first(prov.best_hop, -hybrid, kind_pri, n["id"])
             elif rerank_mode == "semantic":
                 n["_rank_key"] = (-sem, float(prov.best_hop), kind_pri, 0, n["id"])
             else:
