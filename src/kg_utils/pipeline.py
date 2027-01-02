@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any, Self, cast
 
 from kg_utils.extractor import KGExtractor
+from kg_utils.retrieval import matches_first
 from kg_utils.semantic import (
     DEFAULT_MODEL,
     META_COLUMNS,
@@ -701,7 +702,7 @@ class KGModule(ABC):
         kept_ids: set[str] = set()
         module_counts: dict[str, int] = {}
 
-        def _rank_key(nid: str) -> tuple[float, float, int, int, str]:
+        def _rank_key(nid: str) -> tuple[Any, ...]:
             prov = meta[nid]
             dist = seed_rank.get(prov.via_seed, 1e9)
             n = self.store.node(nid)
@@ -717,7 +718,7 @@ class KGModule(ABC):
                 return (-hybrid, float(prov.best_hop), self._kind_priority(kind), 0, nid)
             if rerank_mode == "semantic":
                 return (-sem, float(prov.best_hop), self._kind_priority(kind), 0, nid)
-            return (float(prov.best_hop), dist, self._kind_priority(kind), 0, nid)
+            return matches_first(prov.best_hop, dist, self._kind_priority(kind), nid)
 
         for nid in sorted(all_ids, key=_rank_key):
             if len(nodes) >= max_nodes:
@@ -849,7 +850,7 @@ class KGModule(ABC):
             elif rerank_mode == "semantic":
                 n["_rank_key"] = (-sem, float(prov.best_hop), kind_pri, 0, n["id"])
             else:
-                n["_rank_key"] = (float(prov.best_hop), base_dist, kind_pri, 0, n["id"])
+                n["_rank_key"] = matches_first(prov.best_hop, base_dist, kind_pri, n["id"])
             n["_best_hop"] = prov.best_hop
             n["_via_seed"] = prov.via_seed
             n["relevance"] = {

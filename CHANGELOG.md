@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`kg_utils.retrieval.matches_first()`**, the sort key that lists direct
+  matches before the neighbors graph expansion brings in. `KGModule`'s default
+  order already worked this way and now uses it; its results are unchanged. It
+  is shared so that modules with their own `query` can use the same order.
+
 ## [0.41.0] - 2026-12-28
 
 ### Added
