@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any, Self, cast
 
 from kg_utils.extractor import KGExtractor
+from kg_utils.retrieval import matches_first
 from kg_utils.semantic import (
     DEFAULT_MODEL,
     META_COLUMNS,
@@ -680,7 +681,8 @@ class KGModule(ABC):
         :param max_nodes: Maximum nodes to return.
         :param min_score: Minimum semantic score for seed inclusion.
         :param max_per_module: Optional cap on returned nodes per module path.
-        :param rerank_mode: ``'legacy'`` | ``'semantic'`` | ``'hybrid'``.
+        :param rerank_mode: ``'legacy'`` | ``'semantic'`` | ``'hybrid'``. The
+            first and last list every direct match before any neighbour.
         :param rerank_semantic_weight: Semantic weight for ``'hybrid'`` mode.
         :param rerank_lexical_weight: Lexical weight for ``'hybrid'`` mode.
         :return: :class:`~kg_utils.types.QueryResult`.
@@ -701,7 +703,7 @@ class KGModule(ABC):
         kept_ids: set[str] = set()
         module_counts: dict[str, int] = {}
 
-        def _rank_key(nid: str) -> tuple[float, float, int, int, str]:
+        def _rank_key(nid: str) -> tuple[Any, ...]:
             prov = meta[nid]
             dist = seed_rank.get(prov.via_seed, 1e9)
             n = self.store.node(nid)
@@ -714,10 +716,10 @@ class KGModule(ABC):
                 else sem
             )
             if rerank_mode == "hybrid":
-                return (-hybrid, float(prov.best_hop), self._kind_priority(kind), 0, nid)
+                return matches_first(prov.best_hop, -hybrid, self._kind_priority(kind), nid)
             if rerank_mode == "semantic":
                 return (-sem, float(prov.best_hop), self._kind_priority(kind), 0, nid)
-            return (float(prov.best_hop), dist, self._kind_priority(kind), 0, nid)
+            return matches_first(prov.best_hop, dist, self._kind_priority(kind), nid)
 
         for nid in sorted(all_ids, key=_rank_key):
             if len(nodes) >= max_nodes:
@@ -805,7 +807,8 @@ class KGModule(ABC):
         :param max_nodes: Maximum nodes to return (``None`` = no limit).
         :param min_score: Minimum semantic score for seed inclusion.
         :param max_per_module: Optional cap on returned nodes per module.
-        :param rerank_mode: ``'legacy'`` | ``'semantic'`` | ``'hybrid'``.
+        :param rerank_mode: ``'legacy'`` | ``'semantic'`` | ``'hybrid'``. The
+            first and last list every direct match before any neighbour.
         :param rerank_semantic_weight: Semantic weight for ``'hybrid'`` mode.
         :param rerank_lexical_weight: Lexical weight for ``'hybrid'`` mode.
         :param missing_lineno_policy: ``'cap_or_skip'`` (default) or ``'legacy'``.
@@ -845,11 +848,11 @@ class KGModule(ABC):
                 else sem
             )
             if rerank_mode == "hybrid":
-                n["_rank_key"] = (-hybrid, float(prov.best_hop), kind_pri, 0, n["id"])
+                n["_rank_key"] = matches_first(prov.best_hop, -hybrid, kind_pri, n["id"])
             elif rerank_mode == "semantic":
                 n["_rank_key"] = (-sem, float(prov.best_hop), kind_pri, 0, n["id"])
             else:
-                n["_rank_key"] = (float(prov.best_hop), base_dist, kind_pri, 0, n["id"])
+                n["_rank_key"] = matches_first(prov.best_hop, base_dist, kind_pri, n["id"])
             n["_best_hop"] = prov.best_hop
             n["_via_seed"] = prov.via_seed
             n["relevance"] = {
@@ -1114,9 +1117,11 @@ class KGModule(ABC):
         return drift
 
     def close(self) -> None:
-        """Close the underlying SQLite connection."""
+        """Close the graph and vector databases. A later call reopens them."""
         if self._store is not None:
             self._store.close()
+        if self._index is not None:
+            self._index.close()
 
     def __enter__(self) -> Self:
         return self

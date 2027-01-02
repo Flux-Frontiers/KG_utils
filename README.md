@@ -7,7 +7,7 @@
 
 [![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue.svg)](https://www.python.org/)
 [![License: Elastic-2.0](https://img.shields.io/badge/License-Elastic%202.0-blue.svg)](https://www.elastic.co/licensing/elastic-license)
-[![Version](https://img.shields.io/badge/version-0.41.0-blue.svg)](https://github.com/Flux-Frontiers/KG_utils/releases)
+[![Version](https://img.shields.io/badge/version-0.42.0-blue.svg)](https://github.com/Flux-Frontiers/KG_utils/releases)
 [![CI](https://github.com/Flux-Frontiers/KG_utils/actions/workflows/ci.yml/badge.svg)](https://github.com/Flux-Frontiers/KG_utils/actions/workflows/ci.yml)
 [![Poetry](https://img.shields.io/endpoint?url=https://python-poetry.org/badge/v0.json)](https://python-poetry.org/)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.21284866-blue.svg)](https://doi.org/10.5281/zenodo.21284866)
@@ -32,6 +32,11 @@ Fleet modules use it in two ways. [PyCodeKG](https://github.com/Flux-Frontiers/p
 
 ## Latest News
 
+- **0.42.0 (2027-01-01)** -- Search lists every direct match before the neighbors it
+  brings, now in the `hybrid` order too. The shared sort key is
+  `kg_utils.retrieval.matches_first()`. `KGModule.close()` also closes the
+  vector store, and `GraphStore.edges_within()` no longer reads every edge of a
+  large graph.
 - **0.41.0 (2026-12-28)** -- An unchanged snapshot is not saved: `save_snapshot()`
   returns `None` and the last snapshot stays, so a command that prints the
   returned path must handle `None`. `is_built()` tells an empty graph from a
@@ -274,7 +279,8 @@ document ingestion (`ingest`), a shared temporal contract for dated nodes
 (`devicepack`), one MCP server base for every module that also writes its
 Claude Code and Codex plugin (`mcp`), one shape for a KG's statistics (`stats`),
 temporal snapshots (`snapshots`), a planner for dated diary questions
-(`retrieval.diary_plan`), a model-free embedder for test suites
+(`retrieval.diary_plan`), a shared result order that lists matches before their
+neighbors (`retrieval.matches_first`), a model-free embedder for test suites
 (`testing`), text + image synthesis (`synthesis`), centrality analysis
 (`analysis`), and a visualization stack that runs from interactive HTML
 (`viz`) through 3-D layouts and organic trees grown as species (`viz3d`,
@@ -761,6 +767,7 @@ KG_utils/
 │       ├── retrieval/        # Serialize + enrich KG hits (hit_to_dict, attach_content_by_sqlite)
 │       │   ├── __init__.py
 │       │   ├── hits.py
+│       │   ├── order.py      # matches_first: direct matches before their neighbors
 │       │   └── diary_plan.py # Question -> dated diary search: plan, weave, pick
 │       ├── worker/           # RunPod /runsync client (WorkerClient, decode/handle helpers)
 │       │   ├── __init__.py
@@ -929,7 +936,7 @@ If you use kgmodule-utils in research or a project, please cite it:
 
 **APA**
 
-> Suchanek, E. G. (2026). *kgmodule-utils: Shared SDK for the KGModule Knowledge-Graph Ecosystem* (Version 0.41.0) [Software]. Flux-Frontiers. https://doi.org/10.5281/zenodo.21284866
+> Suchanek, E. G. (2026). *kgmodule-utils: Shared SDK for the KGModule Knowledge-Graph Ecosystem* (Version 0.42.0) [Software]. Flux-Frontiers. https://doi.org/10.5281/zenodo.21284866
 
 **BibTeX**
 
@@ -937,7 +944,7 @@ If you use kgmodule-utils in research or a project, please cite it:
 @software{suchanek_kgmodule_utils,
   author    = {Suchanek, Eric G.},
   title     = {{kgmodule-utils}: Shared SDK for the KGModule Knowledge-Graph Ecosystem},
-  version   = {0.41.0},
+  version   = {0.42.0},
   year      = {2026},
   publisher = {Flux-Frontiers},
   url       = {https://github.com/Flux-Frontiers/KG_utils},

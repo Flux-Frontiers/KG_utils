@@ -684,3 +684,23 @@ def test_graph_is_built_rejects_files_that_are_not_graphs(tmp_path: Path) -> Non
 
 def test_memory_store_can_be_read_before_it_is_written() -> None:
     assert GraphStore(":memory:").stats()["total_nodes"] == 0
+
+
+def test_edges_within_starts_from_the_given_nodes(store: GraphStore) -> None:
+    """Starting from the edge table reads all of it: seconds on a large graph."""
+    store.write([_node("a"), _node("b")], [_edge("a", "b")])
+    asked: list[str] = []
+    store.con.set_trace_callback(asked.append)
+    store.edges_within({"a", "b"})
+    store.con.set_trace_callback(None)
+    (join,) = [sql for sql in asked if "JOIN" in sql]
+    plan = [row[3] for row in store.con.execute(f"EXPLAIN QUERY PLAN {join}")]
+    assert any(" e " in step and "src=?" in step for step in plan), plan
+
+
+def test_edges_within_returns_edges_in_a_fixed_order(store: GraphStore) -> None:
+    """A set's order changes from run to run; the result must not."""
+    ids = [f"n{i}" for i in range(30)]
+    store.write([_node(n) for n in ids], [_edge(a, b) for a, b in zip(ids, ids[1:])])
+    srcs = [e["src"] for e in store.edges_within(set(ids))]
+    assert srcs == sorted(srcs)
